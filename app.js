@@ -2205,7 +2205,8 @@ function cloudCard(){
   return `<section class="card stack"><h3>Entrar</h3><p class="small">Entra uma vez com a tua conta para o progresso ficar guardado na nuvem e aparecer no painel do pai.</p>
   <input id="fb-em" type="email" autocomplete="username" placeholder="email" style="font-size:16px">
   <input id="fb-pw" type="password" autocomplete="current-password" placeholder="palavra-passe" style="font-size:16px">
-  <div class="row"><button class="primary" id="fb-in">Entrar</button></div><p class="small muted" id="fb-msg">${FB.err?esc(FB.err):""}</p></section>`;
+  <div class="row"><button class="primary" id="fb-in">Entrar</button></div>
+  <div class="row"><button id="fb-g">Entrar com Google</button></div><p class="small muted" id="fb-msg">${FB.err?esc(FB.err):""}</p></section>`;
 }
 function bindCloud(){
   const bi = document.getElementById("fb-in"), bo = document.getElementById("fb-out");
@@ -2214,6 +2215,13 @@ function bindCloud(){
     if (!(await fbInit())){ msg.textContent = FB.err || "Sem ligação."; return; }
     try { const r = await firebase.auth().signInWithEmailAndPassword($("#fb-em").value.trim(), $("#fb-pw").value); FB.user = r.user; msg.textContent = "Pronto."; await initCloud(); render(); }
     catch(e){ const c = e.code||""; msg.textContent = /network/.test(c) ? "Sem rede. Tenta quando tiveres ligação." : /invalid-credential|wrong-password|user-not-found|invalid-email/.test(c) ? "Email ou palavra-passe errados." : "Não consegui entrar ("+c+")."; }
+  };
+  const bg = document.getElementById("fb-g");
+  if (bg) bg.onclick = async ()=>{
+    const msg = $("#fb-msg"); msg.textContent = "A abrir o Google…";
+    if (!(await fbInit())){ msg.textContent = FB.err || "Sem ligação."; return; }
+    try { const r = await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()); FB.user = r.user; msg.textContent = "Pronto."; await initCloud(); render(); }
+    catch(e){ const c = e.code||""; msg.textContent = /popup-closed|cancelled/.test(c) ? "Fechaste a janela do Google." : /network/.test(c) ? "Sem rede. Tenta quando tiveres ligação." : "O Google não deixou entrar aqui ("+c+"). Usa o email e a palavra-passe."; }
   };
   if (bo) bo.onclick = async ()=>{ try { await firebase.auth().signOut(); } catch(e){} FB.user = null; dbRef = null; syncState = "local"; render(); };
 }
