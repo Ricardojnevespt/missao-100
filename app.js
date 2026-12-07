@@ -2261,7 +2261,7 @@ function mergeSeed(){ const seed = (BANCO.PLANO_INICIAL||{}).testes||[]; const r
   if ((PL.rev||0) < rv){
     PL.dadas = PL.dadas||{};
     Object.entries(P0.dadas||{}).forEach(([s,ids])=>{ const set = new Set(PL.dadas[s]||[]); ids.forEach(i=>set.add(i)); PL.dadas[s] = ((MAPA[s]&&MAPA[s].itens)||[]).map(y=>y.id).filter(i=>set.has(i)); });
-    seed.forEach(t=>{ const x = PL.testes.find(y=>y.id===t.id); if (x && !x.ed){ x.temas = t.temas.slice(); if (t.nome) x.nome = t.nome; } });
+    seed.forEach(t=>{ const x = PL.testes.find(y=>y.id===t.id); if (x){ if (t.hora) x.hora = t.hora; if (!x.ed){ x.temas = t.temas.slice(); if (t.nome) x.nome = t.nome; } } });
     PL.rev = rv; n++;
   }
   return n; }
@@ -2288,7 +2288,11 @@ const itensOf = s => (MAPA[s] && MAPA[s].itens) || [];
 const itemById = id => { for (const s in MAPA){ const x = itensOf(s).find(i=>i.id===id); if (x) return x; } return null; };
 const dadasOf = s => new Set((PL.dadas||{})[s] || []);
 function skillsOfTemas(ids){ const ks = new Set(); ids.forEach(id=>{ const x = itemById(id); if (x) (x.k||[]).forEach(k=>ks.add(k)); }); return [...ks].filter(k=>SKILLS[k]); }
-function proxTestes(){ const t = today(); return (PL.testes||[]).filter(x=>x.data>=t).sort((a,b)=>a.data<b.data?-1:1); }
+// Em dias de aulas ela só estuda à noite: um teste do próprio dia já não é alvo de estudo.
+function testePassou(x){ return x.data <= today(); }
+const FERIADOS = ["2026-12-08","2026-12-25","2027-01-01","2027-02-09","2027-03-26","2027-04-25","2027-05-01","2027-05-27","2027-06-10"];
+function diaLivre(d){ d = d || today(); const w = new Date(d+"T12:00:00").getDay(); return w===0 || w===6 || FERIADOS.includes(d); }
+function proxTestes(){ return (PL.testes||[]).filter(x=>!testePassou(x)).sort((a,b)=>a.data<b.data?-1:1); }
 function testeDe(subj){ return proxTestes().find(x=>x.subj===subj) || null; }
 function hasContent(subj){ return subj==="ma" || subj==="en" || bankOf(subj).length>0; }
 function subjLabel(s){ return (MAPA[s] && MAPA[s].nome) || subjName(s); }
@@ -2419,7 +2423,7 @@ function missaoCard(){
       <p>${h==="p"? "Fizeste o máximo hoje. Descansa a cabeça, que também faz parte." : "Ainda dá para subir de nível hoje e ganhar o resto do XP."}</p>
       ${up.length? `<div class="niveis">${up.map(k=>opc(k)).join("")}</div>` : `<button data-niv="p">Mais uma missão 100%</button>`}</section>`; }
   return `<section class="card stack mission"><h2>Escolhe a missão de hoje</h2>
-    <p class="small">${esc(subjLabel(msub))}${t? ` · teste ${quando(t.data)}`:""}. Quanto mais alto, mais sobe a tua nota.</p>
+    <p class="small">${esc(subjLabel(msub))}${t? ` · teste ${quando(t.data)}`:""}. Quanto mais alto, mais sobe a tua nota.</p>${diaLivre()? `<p class="small"><b>Hoje não há aulas:</b> tens tempo para o 🔴 100%.</p>`:""}
     <div class="niveis">${["b","m","p"].map(k=>opc(k)).join("")}</div>
     ${o1? `<p class="small muted">Nota-objetivo = onde podes chegar no teste se fizeres este nível todos os dias até lá${o1.est? " (estimativa: fica mais certa ao fim de 3 dias de treino)":""}.</p>`:""}</section>`;
 }
@@ -2638,7 +2642,7 @@ function renderTesteEdit(){
   $("#te-date").onchange = ev=>{ e.data = ev.target.value; };
   view.querySelectorAll("[data-et]").forEach(c=>c.onchange=()=>{ const s = new Set(e.temas); c.checked? s.add(c.dataset.et) : s.delete(c.dataset.et); e.temas = its.map(x=>x.id).filter(id=>s.has(id)); });
   $("#te-all").onclick = ()=>{ e.all = !e.all; renderTesteEdit(); };
-  $("#te-save").onclick = ()=>{ if (!e.data){ toast("Falta a data."); return; } const x = {id:e.id, subj:e.subj, data:e.data, temas:e.temas||[], nota:e.nota??null, ed:true}; if (e.nome) x.nome = e.nome;
+  $("#te-save").onclick = ()=>{ if (!e.data){ toast("Falta a data."); return; } const x = {id:e.id, subj:e.subj, data:e.data, temas:e.temas||[], nota:e.nota??null, ed:true}; if (e.hora) x.hora = e.hora; if (e.nome) x.nome = e.nome;
     PL.testes = (PL.testes||[]).filter(y=>y.id!==e.id).concat([x]);
     // o que sai no teste conta como dado
     const set = dadasOf(e.subj); x.temas.forEach(id=>set.add(id)); PL.dadas = Object.assign({}, PL.dadas, {[e.subj]: itensOf(e.subj).map(y=>y.id).filter(id=>set.has(id))});
