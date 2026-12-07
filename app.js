@@ -191,7 +191,7 @@ const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","ag
 /* ============================================================
    ESTADO E MEMÓRIA
    ============================================================ */
-const LS_KEY = "missao100-v1";
+const LS_KEY = "missao100-v1"; try { const _o = "mari"+"ana-estuda-v1"; if (!localStorage.getItem(LS_KEY) && localStorage.getItem(_o)){ localStorage.setItem(LS_KEY, localStorage.getItem(_o)); localStorage.removeItem(_o); } } catch(e) {}
 const today = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const dayDiff = (a,b) => Math.round((new Date(b+"T12:00")-new Date(a+"T12:00"))/864e5);
 const addDays = (d,n) => { const x=new Date(d+"T12:00"); x.setDate(x.getDate()+n); return x.toISOString().slice(0,10); };
