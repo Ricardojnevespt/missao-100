@@ -2256,6 +2256,14 @@ let ROLE = "aluna";
 /* testes novos que o Claude acrescenta ao plano inicial entram no plano do pai, exceto os que ele apagou */
 function mergeSeed(){ const seed = (BANCO.PLANO_INICIAL||{}).testes||[]; const rem = new Set(PL.removidos||[]); let n = 0;
   PL.testes = PL.testes||[]; seed.forEach(t=>{ if (!rem.has(t.id) && !PL.testes.some(x=>x.id===t.id)){ PL.testes.push(JSON.parse(JSON.stringify(t))); n++; } });
+  // revisão do plano inicial: junta matéria dada nova e atualiza a matéria dos testes que o pai ainda não editou
+  const P0 = BANCO.PLANO_INICIAL||{}, rv = P0.rev||0;
+  if ((PL.rev||0) < rv){
+    PL.dadas = PL.dadas||{};
+    Object.entries(P0.dadas||{}).forEach(([s,ids])=>{ const set = new Set(PL.dadas[s]||[]); ids.forEach(i=>set.add(i)); PL.dadas[s] = ((MAPA[s]&&MAPA[s].itens)||[]).map(y=>y.id).filter(i=>set.has(i)); });
+    seed.forEach(t=>{ const x = PL.testes.find(y=>y.id===t.id); if (x && !x.ed){ x.temas = t.temas.slice(); if (t.nome) x.nome = t.nome; } });
+    PL.rev = rv; n++;
+  }
   return n; }
 mergeSeed();
 let plWatch = null, plSaveT = null;
@@ -2579,7 +2587,7 @@ function renderTesteEdit(){
   $("#te-date").onchange = ev=>{ e.data = ev.target.value; };
   view.querySelectorAll("[data-et]").forEach(c=>c.onchange=()=>{ const s = new Set(e.temas); c.checked? s.add(c.dataset.et) : s.delete(c.dataset.et); e.temas = its.map(x=>x.id).filter(id=>s.has(id)); });
   $("#te-all").onclick = ()=>{ e.all = !e.all; renderTesteEdit(); };
-  $("#te-save").onclick = ()=>{ if (!e.data){ toast("Falta a data."); return; } const x = {id:e.id, subj:e.subj, data:e.data, temas:e.temas||[], nota:e.nota??null};
+  $("#te-save").onclick = ()=>{ if (!e.data){ toast("Falta a data."); return; } const x = {id:e.id, subj:e.subj, data:e.data, temas:e.temas||[], nota:e.nota??null, ed:true}; if (e.nome) x.nome = e.nome;
     PL.testes = (PL.testes||[]).filter(y=>y.id!==e.id).concat([x]);
     // o que sai no teste conta como dado
     const set = dadasOf(e.subj); x.temas.forEach(id=>set.add(id)); PL.dadas = Object.assign({}, PL.dadas, {[e.subj]: itensOf(e.subj).map(y=>y.id).filter(id=>set.has(id))});
