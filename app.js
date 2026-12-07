@@ -219,8 +219,7 @@ async function pushDb(){
 }
 async function initCloud(){
   try {
-    if (!window.claude || !window.claude.use) return;
-    const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    const [db, user] = await cloudApi();
     if (!db || !user) return;
     const id = await user.id();
     if (!id) return;
@@ -844,7 +843,7 @@ function renderEU(){
   <li><b>Dizer se tinhas a certeza</b> mostra os erros perigosos (metacognição; Dunlosky et al., 2013).</li></ul></section>`;
   renderSync();
   $("#resumo").value = resumoText();
-  view.insertAdjacentHTML("beforeend", backupCard()); bindBackup(); bindSkin();
+  view.insertAdjacentHTML("beforeend", cloudCard() + backupCard()); bindBackup(); bindSkin(); bindCloud();
   $("#copy").onclick = async ()=>{ try { await navigator.clipboard.writeText($("#resumo").value); $("#copy").textContent="Copiado"; } catch(e){ $("#resumo").select(); $("#copy").textContent="Seleciona e copia"; } };
 }
 
@@ -1170,6 +1169,7 @@ let CK = {on:false, loaded:false, err:null, kids:[], aval:null, me:null};
 function initCockpit(db, myId){
   CK.on = true; CK.me = myId;
   const b = document.getElementById("tab-pai"); if (b) b.hidden = false;
+  if (!(window.claude && window.claude.use) && tab==="hoje" && !session) setTab("pai");
   const tmo = setTimeout(()=>{ if (!CK.loaded){ CK.err = "A ligação está lenta. Os dados aparecem quando chegarem."; if (tab==="pai" && !session) render(); } }, 10000);
   db.collection("progresso").onSnapshot(q=>{
     clearTimeout(tmo); CK.loaded = true; CK.err = null;
@@ -2140,7 +2140,7 @@ function backupCard(){
 }
 function bindBackup(){
   $("#bk-out").onclick = async ()=>{
-    const blob = new Blob([JSON.stringify(S)], {type:"application/json"}); const name = `missao100-${today()}.json`;
+    const blob = new Blob([JSON.stringify(S)], {type:"application/json"}); const name = `missao-100-${today()}.json`;
     try { const file = new File([blob], name, {type:"application/json"}); if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:name}); return; } } catch(e){}
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); };
   $("#bk-in").onchange = async ev => { const f = ev.target.files[0]; if (!f) return;
@@ -2168,6 +2168,56 @@ function skinCard(){
   return `<section class="card stack"><h3>Tema da app</h3><div class="skins">${SKINS.map(([k,n,d])=>`<button data-skin-pick="${k}" aria-pressed="${k===cur}"><b>${n}</b><span class="small">${d}</span></button>`).join("")}</div></section>`;
 }
 function bindSkin(){ view.querySelectorAll("[data-skin-pick]").forEach(b=>b.onclick=()=>{ S.ui = Object.assign(S.ui||{}, {skin:b.dataset.skinPick}); save(); applySkin(); renderEU(); }); }
+
+/* ============================================================
+   NUVEM (Firebase): sincronização e painel do pai fora do claude.ai
+   Contas criadas só na consola do Firebase; as regras decidem quem é a aluna e quem é o pai.
+   ============================================================ */
+let FB = {ready:false, user:null, err:null, loading:null};
+function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement("script"); s.src=src; s.onload=res; s.onerror=()=>rej(new Error("script "+src)); document.head.appendChild(s); }); }
+async function fbInit(){
+  if (FB.ready) return true;
+  if (!self.FB_CONFIG) return false;
+  if (!FB.loading) FB.loading = (async ()=>{
+    await loadScript("fb/firebase-app-compat.js");
+    await Promise.all([loadScript("fb/firebase-auth-compat.js"), loadScript("fb/firebase-firestore-compat.js")]);
+    firebase.initializeApp(self.FB_CONFIG);
+    await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    FB.user = await new Promise(r=>{ const off = firebase.auth().onAuthStateChanged(u=>{ off(); r(u); }); });
+    FB.ready = true;
+  })();
+  try { await FB.loading; return true; } catch(e){ FB.err = "Não consegui carregar a ligação à nuvem."; FB.loading = null; return false; }
+}
+async function cloudApi(){
+  if (window.claude && window.claude.use) return Promise.all([window.claude.use("db"), window.claude.use("user")]);
+  if (!(await fbInit()) || !FB.user) return [null, null];
+  const fs = firebase.firestore(), uid = FB.user.uid;
+  const user = {
+    id: async ()=>uid,
+    isOwner: async ()=>{ try { await fs.doc("config/pai").get(); return true; } catch(e){ return false; } }
+  };
+  return [fs, user];
+}
+function cloudCard(){
+  if (window.claude && window.claude.use) return "";
+  if (!self.FB_CONFIG) return `<section class="card stack"><h3>Ligar à conta</h3><p class="small muted">A ligação à nuvem ainda não está configurada. Por agora o progresso fica só neste aparelho.</p></section>`;
+  if (FB.user) return `<section class="card stack"><h3>Conta</h3><p class="small">Ligada como <b>${esc(FB.user.email||"")}</b>. ${syncState==="nuvem"?"O progresso vai para a nuvem sempre que há rede.":"Sem rede: o progresso fica guardado aqui e segue quando a rede voltar."}</p><div class="row"><button id="fb-out">Sair</button></div></section>`;
+  return `<section class="card stack"><h3>Entrar</h3><p class="small">Entra uma vez com a tua conta para o progresso ficar guardado na nuvem e aparecer no painel do pai.</p>
+  <input id="fb-em" type="email" autocomplete="username" placeholder="email" style="font-size:16px">
+  <input id="fb-pw" type="password" autocomplete="current-password" placeholder="palavra-passe" style="font-size:16px">
+  <div class="row"><button class="primary" id="fb-in">Entrar</button></div><p class="small muted" id="fb-msg">${FB.err?esc(FB.err):""}</p></section>`;
+}
+function bindCloud(){
+  const bi = document.getElementById("fb-in"), bo = document.getElementById("fb-out");
+  if (bi) bi.onclick = async ()=>{
+    const msg = $("#fb-msg"); msg.textContent = "A entrar…";
+    if (!(await fbInit())){ msg.textContent = FB.err || "Sem ligação."; return; }
+    try { const r = await firebase.auth().signInWithEmailAndPassword($("#fb-em").value.trim(), $("#fb-pw").value); FB.user = r.user; msg.textContent = "Pronto."; await initCloud(); render(); }
+    catch(e){ const c = e.code||""; msg.textContent = /network/.test(c) ? "Sem rede. Tenta quando tiveres ligação." : /invalid-credential|wrong-password|user-not-found|invalid-email/.test(c) ? "Email ou palavra-passe errados." : "Não consegui entrar ("+c+")."; }
+  };
+  if (bo) bo.onclick = async ()=>{ try { await firebase.auth().signOut(); } catch(e){} FB.user = null; dbRef = null; syncState = "local"; render(); };
+}
+window.addEventListener("online", ()=>{ if (dbRef) pushDb(); });
 
 /* arranque */
 applySkin();
