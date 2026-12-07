@@ -2136,19 +2136,25 @@ function renderExtra(subj){
 /* ---------- cópia de segurança e passagem do iPad para o telemóvel ---------- */
 function backupCard(){
   return `<section class="card stack"><h3>Cópia de segurança</h3><p class="small">O progresso fica guardado neste aparelho. Guarda uma cópia de vez em quando, ou passa-a para outro aparelho.</p>
-  <div class="row"><button id="bk-out">Guardar cópia</button><label class="btn" style="display:inline-flex;align-items:center">Abrir cópia<input type="file" id="bk-in" accept=".json,application/json" hidden></label></div><p class="small muted" id="bk-msg"></p></section>`;
+  <div class="row"><button id="bk-out">Guardar cópia</button><label class="btn" style="display:inline-flex;align-items:center">Abrir cópia<input type="file" id="bk-in" accept=".json,application/json" hidden></label></div>
+  <p class="small"><b>Vens da app antiga?</b> Lá, em Eu, carrega em «Copiar progresso». Depois cola aqui.</p>
+  <textarea id="bk-paste" placeholder="Cola aqui o progresso da app antiga" style="min-height:70px;font-size:16px"></textarea>
+  <div class="row"><button id="bk-pbtn">Colar progresso</button></div><p class="small muted" id="bk-msg"></p></section>`;
 }
 function bindBackup(){
   $("#bk-out").onclick = async ()=>{
     const blob = new Blob([JSON.stringify(S)], {type:"application/json"}); const name = `missao-100-${today()}.json`;
     try { const file = new File([blob], name, {type:"application/json"}); if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:name}); return; } } catch(e){}
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); };
-  $("#bk-in").onchange = async ev => { const f = ev.target.files[0]; if (!f) return;
-    try { const txt = await f.text(); let d = JSON.parse(txt); if (d.state && typeof d.state==="string") d = JSON.parse(d.state);
-      if (!d.items || !d.log){ $("#bk-msg").textContent = "Este ficheiro não parece uma cópia da app."; return; }
-      if ((S.log||[]).length > 20 && !confirmImport) { confirmImport = true; $("#bk-msg").textContent = "Já tens progresso neste aparelho. Escolhe o ficheiro outra vez para o substituir."; return; }
-      S = Object.assign(blank(), d); save(); $("#bk-msg").textContent = "Progresso recuperado."; render();
-    } catch(e){ $("#bk-msg").textContent = "Não consegui ler o ficheiro."; } };
+  const importTxt = (txt, again) => {
+    try { txt = String(txt||"").trim().replace(/^MISSAO100:/, ""); let d = JSON.parse(txt); if (d.state && typeof d.state==="string") d = JSON.parse(d.state);
+      if (!d.items || !d.log){ $("#bk-msg").textContent = "Isto não parece progresso da app."; return; }
+      if ((S.log||[]).length > 20 && !confirmImport) { confirmImport = true; $("#bk-msg").textContent = "Já tens progresso neste aparelho. "+again+" outra vez para o substituir."; return; }
+      const ui = S.ui; S = Object.assign(blank(), d); if (ui) S.ui = Object.assign({}, d.ui||{}, ui); save(); if (dbRef) pushDb();
+      render(); const m = document.getElementById("bk-msg"); if (m) m.textContent = "Progresso recuperado: " + Object.keys(S.items||{}).length + " perguntas e " + (S.log||[]).length + " respostas.";
+    } catch(e){ $("#bk-msg").textContent = "Não consegui ler o progresso. Confirma que copiaste tudo."; } };
+  $("#bk-in").onchange = async ev => { const f = ev.target.files[0]; if (!f) return; importTxt(await f.text(), "Escolhe o ficheiro"); };
+  $("#bk-pbtn").onclick = async ()=>{ let t = $("#bk-paste").value; if (!t){ try { t = await navigator.clipboard.readText(); } catch(e){} } if (!t){ $("#bk-msg").textContent = "Cola primeiro o progresso na caixa."; return; } importTxt(t, "Carrega em «Colar progresso»"); };
 }
 let confirmImport = false;
 
