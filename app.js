@@ -2375,7 +2375,7 @@ function renderHoje2(){
 
   ${t? `<section class="card stack hero">
     <p class="eyebrow">Próximo teste</p>
-    <h2>${esc(subjLabel(t.subj))} <span class="muted" style="font-weight:500">· ${quando(t.data)}</span></h2>
+    <h2>${esc(subjLabel(t.subj))}${t.nome? " · "+esc(t.nome):""} <span class="muted" style="font-weight:500">· ${quando(t.data)}</span></h2>
     <p class="small">${(t.temas||[]).length} ${(t.temas||[]).length===1?"tema":"temas"}: ${esc((t.temas||[]).slice(0,3).map(id=>(itemById(id)||{}).t||"").filter(Boolean).join(", "))}${(t.temas||[]).length>3?"…":""}</p>
     ${previsaoHTML(previsao(t.subj), false)}
     <button id="go-test">Treinar para este teste</button>
@@ -2391,7 +2391,7 @@ function renderHoje2(){
     <div><b>${td}/${DAILY_GOAL}</b><span class="small muted">perguntas hoje</span></div>
     <div><b>🛡️ ${G().shields||0}</b><span class="small muted">escudos</span></div>
   </section>
-  ${tests.length>1? `<section class="stack"><h3>Testes a seguir</h3>${tests.slice(1,4).map(x=>`<p class="small">${esc(subjLabel(x.subj))} · ${quando(x.data)}</p>`).join("")}</section>`:""}`;
+  ${tests.length>1? `<section class="stack"><h3>Testes a seguir</h3>${tests.slice(1,4).map(x=>`<p class="small">${esc(subjLabel(x.subj))}${x.nome? " ("+esc(x.nome)+")":""} · ${quando(x.data)}</p>`).join("")}</section>`:""}`;
   const gt = $("#go-test"); if (gt) gt.onclick = ()=>{ TR.subj = t.subj; setTab("treinar"); };
   $("#go-mis").onclick = startMissao;
   $("#go-ouvir").onclick = ()=>startOuvir();
@@ -2510,7 +2510,7 @@ function renderPainel(){
   const st = kidState();
   const notas = (PL.testes||[]).filter(x=>x.nota!=null && x.nota!=="").sort((a,b)=>a.data<b.data?1:-1);
   let html = "";
-  html += `<section class="card stack"><h3>Próximos testes</h3>${proxTestes().map(x=>`<div class="stack" style="gap:6px;padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(subjLabel(x.subj))} · ${quando(x.data)}</b>${st? previsaoHTML(previsao(x.subj, st), true) : '<p class="small muted">Ainda sem dados dela.</p>'}</div>`).join("") || `<p class="small muted">Nenhum teste marcado.</p>`}
+  html += `<section class="card stack"><h3>Próximos testes</h3>${proxTestes().map(x=>`<div class="stack" style="gap:6px;padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(subjLabel(x.subj))}${x.nome? " · "+esc(x.nome):""} · ${quando(x.data)}</b>${st? previsaoHTML(previsao(x.subj, st), true) : '<p class="small muted">Ainda sem dados dela.</p>'}</div>`).join("") || `<p class="small muted">Nenhum teste marcado.</p>`}
     ${notas.length? `<h3 style="margin-top:8px">Notas</h3>${notas.map(x=>`<p class="small">${esc(subjLabel(x.subj))} · ${fmtDay(x.data)}: <b>${esc(String(x.nota))}</b></p>`).join("")}`:""}</section>`;
   if (st) html += withState(st, ()=>{ const days = Object.entries(S.days).sort().slice(-14); const tc = {C:0,A:0,L:0,V:0}; (S.errors||[]).forEach(e=>{ if (tc[e.type]!==undefined) tc[e.type]++; });
     const mx = Math.max(1, ...days.map(([d,v])=>v.n));
@@ -2537,7 +2537,7 @@ function renderMateria(){
   view.innerHTML = `
   <section class="stack"><h2>Matéria e testes</h2><p class="small muted">O que marcar aqui aparece logo na app da aluna.</p></section>
   <section class="card stack"><div class="row" style="justify-content:space-between"><h3>Testes</h3><button class="primary" id="t-new">+ Novo teste</button></div>
-    ${proxTestes().map(x=>`<button class="subj-row" data-edit="${x.id}"><span class="dot ${x.subj}"></span><span style="flex:1;text-align:left"><b>${esc(subjLabel(x.subj))}</b> · ${fmtDay(x.data)}<br><span class="small muted">${(x.temas||[]).length? (x.temas.length+" temas") : "<b>falta escolher a matéria</b>"} · ${quando(x.data)}</span></span><span>›</span></button>`).join("") || `<p class="small muted">Nenhum teste marcado.</p>`}
+    ${proxTestes().map(x=>`<button class="subj-row" data-edit="${x.id}"><span class="dot ${x.subj}"></span><span style="flex:1;text-align:left"><b>${esc(subjLabel(x.subj))}${x.nome? " · "+esc(x.nome):""}</b> · ${fmtDay(x.data)}<br><span class="small muted">${(x.temas||[]).length? (x.temas.length+" temas") : "<b>falta escolher a matéria</b>"} · ${quando(x.data)}</span></span><span>›</span></button>`).join("") || `<p class="small muted">Nenhum teste marcado.</p>`}
     ${pend.length? `<h3 style="margin-top:6px">Que nota teve?</h3>${pend.slice(0,4).map(x=>`<div class="row"><span style="flex:1">${esc(subjLabel(x.subj))} · ${fmtDay(x.data)}</span><input data-nota="${x.id}" inputmode="decimal" placeholder="ex.: 87%" style="width:110px;font-size:16px"></div>`).join("")}`:""}
   </section>
   <section class="card stack"><h3>Matéria dada</h3><p class="small muted">Toca nos temas que a turma já deu.</p>
