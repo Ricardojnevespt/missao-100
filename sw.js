@@ -1,5 +1,5 @@
-/* Missão 100% — funciona sem rede. Versão 57abe58bf2 */
-const VER = "57abe58bf2";
+/* Missão 100% — funciona sem rede. Versão 93b0923af1 */
+const VER = "93b0923af1";
 const CORE = "core-" + VER, RUN = "run-v1";
 const FILES = ["./", "index.html", "app.js?v=" + VER, "banco.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CORE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

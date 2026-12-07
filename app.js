@@ -2159,18 +2159,18 @@ function bindBackup(){
 let confirmImport = false;
 
 /* ---------- temas ---------- */
-const SKINS = [["noite","Noite de 85","mistério anos 80"],["magia","Escola de magia","castelo e velas"],["gotico","Gótico","preto e branco"]];
+const SKINS = [["simples","Simples","limpo e calmo"],["noite","Noite de 85","mistério anos 80"],["magia","Escola de magia","castelo e velas"],["gotico","Gótico","preto e branco"]];
 function applySkin(){
-  const sk = (S.ui && S.ui.skin) || "noite";
+  const sk = (S.ui && S.ui.skin) || "simples";
   document.documentElement.setAttribute("data-skin", sk);
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = sk==="noite"? "#0C0A14" : sk==="magia"? "#2A1D12" : "#0E0E10";
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = sk==="simples"? (matchMedia("(prefers-color-scheme: dark)").matches? "#12141B" : "#F6F7FB") : sk==="noite"? "#0C0A14" : sk==="magia"? "#2A1D12" : "#0E0E10";
   const d = document.getElementById("deco"); if (!d) return;
   const cols = ["#ff3b3b","#ffc24a","#35e0c8","#5aa8ff","#ff6bc1","#56e39f"];
   const n = 22; d.innerHTML = Array.from({length:n},(_,i)=>`<i style="left:${(i+.5)*100/n}%;--c:${cols[i%cols.length]};${sk==="gotico"? `animation-delay:${-i*2.1}s;top:${4+(i%3)*6}px`:""}"></i>`).join("");
 }
 function party(){ const d = document.getElementById("deco"); if (!d) return; d.classList.add("party"); setTimeout(()=>d.classList.remove("party"), 3500); }
 function skinCard(){
-  const cur = (S.ui && S.ui.skin) || "noite";
+  const cur = (S.ui && S.ui.skin) || "simples";
   return `<section class="card stack"><h3>Tema da app</h3><div class="skins">${SKINS.map(([k,n,d])=>`<button data-skin-pick="${k}" aria-pressed="${k===cur}"><b>${n}</b><span class="small">${d}</span></button>`).join("")}</div></section>`;
 }
 function bindSkin(){ view.querySelectorAll("[data-skin-pick]").forEach(b=>b.onclick=()=>{ S.ui = Object.assign(S.ui||{}, {skin:b.dataset.skinPick}); save(); applySkin(); renderEU(); }); }

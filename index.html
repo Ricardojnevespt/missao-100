@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Missão 100%</title>
-<meta name="theme-color" content="#0C0A14">
+<meta name="theme-color" content="#F6F7FB">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -170,14 +170,42 @@ details>div{padding:0 16px 16px}
 
 <style>
 /* ============================================================
-   Três temas à escolha (Progresso → Tema). Ambientes originais,
+   Quatro temas à escolha (Simples por defeito) (Progresso → Tema). Ambientes originais,
    sem nomes, logótipos nem personagens de séries ou livros.
    - noite  «Noite de 85»: mistério anos 80, néon vermelho, luzes de Natal, fósforo verde.
    - magia  «Escola de magia»: pergaminho, castelo, velas, cores das quatro equipas.
    - gotico «Gótico»: preto e branco, riscas, corvos, academia sombria.
    O corpo de texto fica sempre em Lexend, pela legibilidade.
    ============================================================ */
-:root,[data-skin="noite"]{
+/* ---------- Simples (por defeito): limpo, calmo, legível; segue o modo claro/escuro do telemóvel ---------- */
+:root,[data-skin="simples"]{
+  --paper:#F6F7FB; --card:#FFFFFF; --ink:#1B1F2A; --muted:#5B6275; --line:#E1E4EC;
+  --accent:#3F5BD8; --accent-ink:#FFFFFF; --accent-soft:#E8ECFC;
+  --pt:#D9553F; --pt-soft:#FCECE8; --en:#0E8C7C; --en-soft:#E1F4F1; --ma:#B97800; --ma-soft:#FFF3DA; --fq:#2F6FD6; --fq-soft:#E4EEFC; --fr:#B8377A; --fr-soft:#FAE6F0;
+  --ok:#1F9A57; --ok-soft:#E3F5EA; --bad:#CF3A47; --bad-soft:#FCE7E9; --warn:#B26B00;
+  --glow:none;
+  --f-display:"Lexend", system-ui, sans-serif; --f-title:"Lexend", system-ui, sans-serif;
+  --f-body:"Lexend", system-ui, sans-serif; --f-mono:"Lexend", system-ui, sans-serif;
+  --bg-image:none; --tabs-bg:rgba(255,255,255,.94); --radius:14px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){[data-skin="simples"]{
+  --paper:#12141B; --card:#1B1E27; --ink:#ECEEF4; --muted:#A3A9B8; --line:#2C303C;
+  --accent:#8FA2FF; --accent-ink:#12141B; --accent-soft:#252B45;
+  --pt:#FF8A73; --pt-soft:#3A2224; --en:#4FD1BF; --en-soft:#12332F; --ma:#F2BA4A; --ma-soft:#3A2E14; --fq:#7AAEFF; --fq-soft:#17284A; --fr:#FF85BE; --fr-soft:#3A1C2D;
+  --ok:#58D68F; --ok-soft:#143424; --bad:#FF7480; --bad-soft:#3D1B22; --warn:#F2BA4A;
+  --tabs-bg:rgba(18,20,27,.94); color-scheme:dark}}
+[data-skin="simples"] h1{font-weight:700;font-size:1.6rem;letter-spacing:-.01em}
+[data-skin="simples"] h2{font-weight:700}
+[data-skin="simples"] .eyebrow{color:var(--muted);letter-spacing:.02em}
+[data-skin="simples"] .card{border:1px solid var(--line);box-shadow:0 1px 2px rgba(20,25,40,.05)}
+[data-skin="simples"] .tabs button{color:var(--muted)}
+[data-skin="simples"] .tabs button[aria-current="page"]{color:var(--accent)}
+[data-skin="simples"] .big{font-weight:700}
+[data-skin="simples"] .lvgrid button{font-weight:600;font-size:1.3rem}
+[data-skin="simples"] .deco{display:none}
+
+[data-skin="noite"]{
   --paper:#0C0A14; --card:#16121F; --ink:#F4EDE4; --muted:#B3A9BE; --line:#30283E;
   --accent:#FF3B3B; --accent-ink:#0C0A14; --accent-soft:#3A1418;
   --pt:#FF5A4E; --pt-soft:#3A1A18; --en:#35E0C8; --en-soft:#0F302C; --ma:#FFC24A; --ma-soft:#38290C; --fq:#5AA8FF; --fq-soft:#12263F; --fr:#FF6BC1; --fr-soft:#3A1630;
@@ -235,8 +263,9 @@ button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(
 .lvgrid button{font-family:var(--f-mono);font-size:1.5rem;min-height:64px}
 .deco{position:relative;height:34px;margin:0 -16px 2px;overflow:hidden;pointer-events:none}
 .deco i{position:absolute}
-.skins{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.skins{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .skins button{min-height:96px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:10px;font-size:.85rem;text-align:left}
+.skins button[data-skin-pick="simples"]{background:linear-gradient(135deg,#fff 0 60%,#E8ECFC 60%);color:#1B1F2A;border-color:#3F5BD8}
 .skins button[data-skin-pick="noite"]{background:radial-gradient(circle at 30% 20%,#ff3b3b55,transparent 50%),#0C0A14;color:#F4EDE4}
 .skins button[data-skin-pick="magia"]{background:radial-gradient(circle at 70% 20%,#d4a01766,transparent 55%),#EFE3C8;color:#2A1D12;font-family:"Cinzel",serif}
 .skins button[data-skin-pick="gotico"]{background:repeating-linear-gradient(90deg,#0e0e10 0 6px,#fff 6px 12px);color:#0E0E10;text-shadow:0 0 6px #fff,0 0 6px #fff}
@@ -300,6 +329,6 @@ button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(
 </style>
 <script src="config.js"></script>
 <script src="banco.js"></script>
-<script src="app.js?v=57abe58bf2"></script>
+<script src="app.js?v=93b0923af1"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));}</script>
 </body></html>
