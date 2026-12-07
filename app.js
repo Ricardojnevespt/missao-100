@@ -200,6 +200,7 @@ let S = blank();
 try { const raw = localStorage.getItem(LS_KEY); if (raw) S = Object.assign(blank(), JSON.parse(raw)); } catch(e) {}
 let dbRef = null, saveTimer = null, syncState = "local";
 function save(){
+  if (typeof VIEWAS!=="undefined" && VIEWAS) return;
   S.updated = Date.now();
   try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e) {}
   if (dbRef){ clearTimeout(saveTimer); saveTimer = setTimeout(pushDb, 2500); }
@@ -2204,7 +2205,7 @@ async function cloudApi(){
     id: async ()=>uid,
     isOwner: async ()=>{ try { await fs.doc("config/pai").get(); return true; } catch(e){ return false; } }
   };
-  watchPlano(fs);
+  watchPlano(fs); watchImport(fs);
   return [fs, user];
 }
 function cloudCard(){
@@ -2307,9 +2308,34 @@ function buildTabs(){
 }
 function setRole(r){ if (ROLE===r) return; ROLE = r; buildTabs(); setTab(r==="pai"? "painel" : "hoje"); }
 
-const VIEWS = {hoje:()=>renderHoje2(), treinar:()=>renderTreinar(), eu:()=>renderEU2(), painel:()=>renderPainel(), materia:()=>renderMateria(),
+/* pai: ver a app como a aluna a vê (com os dados dela, sem gravar nada) */
+let VIEWAS = null;
+function verComoEla(){
+  const st = kidState();
+  VIEWAS = {S: S};
+  S = st? Object.assign(blank(), JSON.parse(JSON.stringify(st))) : blank();
+  ROLE = "aluna"; buildTabs(); setTab("hoje");
+  if (!st) toast("Ainda não chegaram dados dela: vês a app vazia.");
+}
+function voltarPai(){ if (!VIEWAS) return; S = VIEWAS.S; VIEWAS = null; session = null; ROLE = "pai"; buildTabs(); setTab("painel"); }
+function viewAsBar(){
+  let bar = document.getElementById("viewas");
+  document.body.classList.toggle("va", !!VIEWAS);
+  if (!VIEWAS){ if (bar) bar.remove(); return; }
+  if (!bar){ bar = document.createElement("div"); bar.id = "viewas"; bar.className = "viewas"; document.body.appendChild(bar); }
+  bar.innerHTML = `<span>A ver como a aluna</span><button id="va-back">Voltar ao painel</button>`;
+  $("#va-back").onclick = voltarPai;
+}
+function contaPai(){
+  if (!FB.user) return "";
+  return `<section class="card stack"><h3>Conta</h3><p class="small">Ligado como <b>${esc(FB.user.email||"")}</b>.</p><div class="row"><button id="pai-out">Sair da conta</button></div></section>`;
+}
+function bindContaPai(){ const b = document.getElementById("pai-out"); if (b) b.onclick = async ()=>{ try { await firebase.auth().signOut(); } catch(e){} location.reload(); }; }
+
+const VIEWS0 = {hoje:()=>renderHoje2(), treinar:()=>renderTreinar(), eu:()=>renderEU2(), painel:()=>renderPainel(), materia:()=>renderMateria(),
   pai:()=>renderPainel(), testes:()=>renderTreinar(),
   pt:()=>oldView(renderPT,"pt"), en:()=>oldView(renderEN,"en"), ma:()=>oldView(renderMA,"ma"), fq:()=>oldView(renderFQ,"fq"), fr:()=>oldView(renderFR,"fr"), tutor:()=>renderTutor()};
+const VIEWS = new Proxy(VIEWS0, {get:(o,k)=>{ const f = o[k]; return f? ()=>{ f(); viewAsBar(); } : undefined; }});
 function oldView(fn, subj){ fn(); view.insertAdjacentHTML("afterbegin", `<button class="ghost" id="back-tr">← ${esc(subjLabel(subj))}</button>`); $("#back-tr").onclick = ()=>{ TR.subj = subj; setTab("treinar"); }; }
 
 /* ============================================================
@@ -2442,10 +2468,40 @@ function renderEU2(){
 /* ============================================================
    PAI: painel (métricas) e matéria e testes (configuração)
    ============================================================ */
-function kidState(){ const k = CK.kids.filter(k=>k.id!==CK.me).sort((a,b)=>b.updated-a.updated)[0]; return k? k.st : null; }
+let IMP = null;   // progresso trazido da app antiga pelo pai (importacao/atual)
+function kidState(){ const k = CK.kids.filter(k=>k.id!==CK.me).sort((a,b)=>b.updated-a.updated)[0]; if (k) return k.st;
+  if (IMP && IMP.state){ try { return Object.assign(blank(), JSON.parse(IMP.state)); } catch(e){} } return null; }
+function parseProgresso(txt){ txt = String(txt||"").trim().replace(/^MISSAO100:/, ""); let d = JSON.parse(txt); if (d.state && typeof d.state==="string") d = JSON.parse(d.state); if (!d.items || !d.log) throw new Error("formato"); return d; }
+function watchImport(fs){
+  fs.doc("importacao/atual").onSnapshot(d=>{ IMP = d.exists? d.data() : null;
+    // na app dela: adota o progresso trazido pelo pai se for mais completo do que o que tem
+    if (IMP && ROLE==="aluna" && !VIEWAS && (S.importT||0) < (IMP.t||0)){
+      try { const st = JSON.parse(IMP.state); if ((st.log||[]).length > (S.log||[]).length){ const ui = S.ui; S = Object.assign(blank(), st); if (ui) S.ui = ui; S.importT = IMP.t; save(); if (dbRef) pushDb(); toast("Recebeste o progresso da app antiga.", true); }
+        else { S.importT = IMP.t; save(); } } catch(e){}
+    }
+    if (!session) render(); }, ()=>{});
+}
+function importCard(){
+  const k = CK.kids.filter(k=>k.id!==CK.me).length;
+  return `<section class="card stack"><h3>Trazer o progresso da app antiga</h3>
+  <p class="small">${k? "A aluna já tem progresso nesta app. Só use isto se faltar o histórico antigo." : IMP? "Progresso antigo recebido. Passa para a app dela quando ela entrar." : "1. Na app antiga, em Eu, carregue em «Copiar progresso». 2. Cole aqui e carregue em Enviar."}</p>
+  <textarea id="imp-txt" placeholder="Cole aqui o progresso" style="min-height:70px;font-size:16px"></textarea>
+  <div class="row"><button id="imp-go">Enviar para a app dela</button></div><p class="small muted" id="imp-msg"></p></section>`;
+}
+function bindImport(){
+  const b = document.getElementById("imp-go"); if (!b) return;
+  b.onclick = async ()=>{ const m = $("#imp-msg"); let t = $("#imp-txt").value; if (!t){ try { t = await navigator.clipboard.readText(); } catch(e){} }
+    let d; try { d = parseProgresso(t); } catch(e){ m.textContent = "Isto não parece o progresso da app antiga. Confirme que copiou tudo."; return; }
+    if (!(FB.ready && FB.user)){ m.textContent = "Entre primeiro com a sua conta."; return; }
+    m.textContent = "A enviar…";
+    try { await firebase.firestore().doc("importacao/atual").set({state: JSON.stringify(d), t: Date.now(), n: (d.log||[]).length}); m.textContent = `Enviado: ${Object.keys(d.items||{}).length} perguntas e ${(d.log||[]).length} respostas. Já aparece no painel.`; render(); }
+    catch(e){ m.textContent = "A nuvem recusou ("+(e.code||"erro")+"). Confirme as regras do Firebase."; } };
+}
 function withState(st, fn){ const keep = S; S = st; try { return fn(); } finally { S = keep; } }
 function renderPainel(){
-  renderPai();
+  const keep = CK.kids; const imp = !CK.kids.some(k=>k.id!==CK.me) && kidState();
+  if (imp){ CK.kids = CK.kids.concat([{id:"importado", updated:(IMP&&IMP.t)||0, st:imp}]); if (!CK.loaded) CK.loaded = true; }
+  try { renderPai(); } finally { CK.kids = keep; }
   const st = kidState();
   const notas = (PL.testes||[]).filter(x=>x.nota!=null && x.nota!=="").sort((a,b)=>a.data<b.data?1:-1);
   let html = "";
@@ -2456,7 +2512,10 @@ function renderPainel(){
     return `<section class="card stack"><h3>Perguntas por dia (14 dias)</h3>${days.length? `<div style="display:flex;gap:4px;align-items:flex-end;height:90px">${days.map(([d,v])=>`<div title="${d}: ${v.c}/${v.n}" style="flex:1;background:var(--accent);opacity:.85;height:${Math.max(4,Math.round(86*v.n/mx))}px;border-radius:3px"></div>`).join("")}</div>`:"<p class='small muted'>Sem dados.</p>"}</section>
     <section class="card stack"><h3>Tipos de erro</h3><p class="small">Conceito ${tc.C} · Atenção ${tc.A} · Leitura ${tc.L} · Vocabulário ${tc.V}</p></section>
     <section class="card stack"><h3>Domínio por tema</h3>${Object.keys(SKILLS).filter(k=>mastery(k)!==null).map(meterRow).join("") || "<p class='small muted'>Sem dados.</p>"}</section>`; });
+  html = `<section class="card stack"><div class="row" style="justify-content:space-between;align-items:center"><span class="small">Ver a app tal como ela a vê, com os dados dela.</span><button class="primary" id="ver-ela">Ver como a aluna</button></div></section>` + html;
   const first = view.querySelector("section"); if (first) first.insertAdjacentHTML("afterend", html); else view.insertAdjacentHTML("beforeend", html);
+  view.insertAdjacentHTML("beforeend", importCard() + contaPai()); bindContaPai(); bindImport();
+  $("#ver-ela").onclick = verComoEla;
   if (!(window.claude && window.claude.use)) view.querySelectorAll("section").forEach(sec=>{ const h = sec.querySelector("h3"); if (h && /tutor|Estimativa de nota/i.test(h.textContent)) sec.remove(); });
 }
 

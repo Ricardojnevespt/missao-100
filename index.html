@@ -346,11 +346,14 @@ button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(
 .up{color:var(--ok);font-weight:600}.down{color:var(--bad);font-weight:600}
 .warn-card{border-color:var(--warn)}
 details>summary{cursor:pointer;min-height:40px;display:flex;align-items:center}
+.viewas{position:fixed;left:0;right:0;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 8px) 14px 8px;background:var(--warn);color:#fff;font-weight:600;font-size:.9rem}
+.viewas button{background:#fff;color:#000;border:0;min-height:36px;padding:4px 12px}
+body.va .wrap{padding-top:56px}
 
 #confbox.need{outline:2px solid var(--accent);border-radius:12px;padding:6px}
 </style>
 <script src="config.js"></script>
 <script src="banco.js"></script>
-<script src="app.js?v=260b09ab6d"></script>
+<script src="app.js?v=2b5b4bb070"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));}</script>
 </body></html>
