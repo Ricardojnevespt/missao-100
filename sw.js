@@ -1,5 +1,5 @@
-/* Missão 100% — funciona sem rede. Versão ee570b6e6c */
-const VER = "ee570b6e6c";
+/* Missão 100% — funciona sem rede. Versão bea27be1ca */
+const VER = "bea27be1ca";
 const CORE = "core-" + VER, RUN = "run-v1";
 const FILES = ["./", "index.html", "app.js?v=" + VER, "banco.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-180.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CORE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
