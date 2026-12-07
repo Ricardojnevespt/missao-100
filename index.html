@@ -325,10 +325,32 @@ button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(
 
 @media (prefers-reduced-motion: reduce){.deco i,.deco i::after{animation:none!important}}
 
+/* ---------- experiência v2 ---------- */
+.hero{border-width:1.5px}
+.mission{border:2px solid var(--accent)}
+.mission.done{border-color:var(--ok)}
+.big-btn{min-height:56px;font-size:1.1rem;width:100%}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.strip>div{display:flex;flex-direction:column;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 4px}
+.subj-row,.tema-row{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 14px;text-align:left}
+.tema-row{min-height:52px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:8px 2px}
+.tema-row .bar{display:block;height:6px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px}
+.tema-row .bar i{display:block;height:100%}
+.subj-row:disabled,.tema-row:disabled{opacity:.6}
+.check-row{display:flex;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--line);padding:4px 2px}
+.check-row input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:40px;padding:6px 12px}
+.prev{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.prev-n{font-size:2.4rem;font-weight:700;line-height:1.1;color:var(--accent)}
+.up{color:var(--ok);font-weight:600}.down{color:var(--bad);font-weight:600}
+.warn-card{border-color:var(--warn)}
+details>summary{cursor:pointer;min-height:40px;display:flex;align-items:center}
+
 #confbox.need{outline:2px solid var(--accent);border-radius:12px;padding:6px}
 </style>
 <script src="config.js"></script>
 <script src="banco.js"></script>
-<script src="app.js?v=e108a569c9"></script>
+<script src="app.js?v=23be50450b"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));}</script>
 </body></html>

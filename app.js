@@ -429,11 +429,11 @@ function dueCount(subj){ const t=today(); return Object.entries(S.items).filter(
 function render(){
   $("#streak").textContent = streak(); renderHud();
   const d = new Date(); $("#hoje-data").textContent = d.toLocaleDateString("pt-PT",{weekday:"long", day:"numeric", month:"long"});
-  $("#app h1").textContent = tab==="pai" ? "Cockpit" : "Missão 100%";
+  $("#app h1").textContent = ROLE==="pai" ? "Painel do pai" : "Missão 100%";
   if (session) return renderSession();
   if (EXV) return renderExam();
   if (tab.startsWith("x:")) return renderExtra(tab.slice(2));
-  ({hoje:renderHoje, pt:renderPT, en:renderEN, ma:renderMA, fq:renderFQ, fr:renderFR, tutor:renderTutor, eu:renderEU, pai:renderPai, testes:renderTestes})[tab]();
+  (VIEWS[tab]||VIEWS[ROLE==="pai"?"painel":"hoje"])();
 }
 
 function missionFor(day){
@@ -1169,14 +1169,14 @@ let CK = {on:false, loaded:false, err:null, kids:[], aval:null, me:null};
 function initCockpit(db, myId){
   CK.on = true; CK.me = myId;
   const b = document.getElementById("tab-pai"); if (b) b.hidden = false;
-  if (!(window.claude && window.claude.use) && tab==="hoje" && !session) setTab("pai");
-  const tmo = setTimeout(()=>{ if (!CK.loaded){ CK.err = "A ligação está lenta. Os dados aparecem quando chegarem."; if (tab==="pai" && !session) render(); } }, 10000);
+  if (!(window.claude && window.claude.use)) setRole("pai");
+  const tmo = setTimeout(()=>{ if (!CK.loaded){ CK.err = "A ligação está lenta. Os dados aparecem quando chegarem."; if ((tab==="pai"||tab==="painel"||tab==="materia") && !session) render(); } }, 10000);
   db.collection("progresso").onSnapshot(q=>{
     clearTimeout(tmo); CK.loaded = true; CK.err = null;
     CK.kids = q.docs.map(d=>{ const x = d.data()||{}; let st=null; try{ st = Object.assign(blank(), JSON.parse(x.state||"{}")); }catch(e){} return {id:d.id, updated:x.updated||0, st}; }).filter(k=>k.st);
-    if (tab==="pai" && !session) render();
-  }, e=>{ clearTimeout(tmo); CK.err = "Não consegui ler o progresso ("+(e&&e.code||"erro")+")."; if (tab==="pai" && !session) render(); });
-  db.doc("avaliacao/atual").onSnapshot(d=>{ CK.aval = d.exists ? d.data() : null; if (tab==="pai" && !session) render(); }, ()=>{});
+    if ((tab==="pai"||tab==="painel"||tab==="materia") && !session) render();
+  }, e=>{ clearTimeout(tmo); CK.err = "Não consegui ler o progresso ("+(e&&e.code||"erro")+")."; if ((tab==="pai"||tab==="painel"||tab==="materia") && !session) render(); });
+  db.doc("avaliacao/atual").onSnapshot(d=>{ CK.aval = d.exists ? d.data() : null; if ((tab==="pai"||tab==="painel"||tab==="materia") && !session) render(); }, ()=>{});
 }
 function ago(t){ if (!t) return "nunca"; const m = Math.round((Date.now()-t)/60000); if (m<2) return "agora mesmo"; if (m<60) return "há "+m+" min"; const h=Math.round(m/60); if (h<24) return "há "+h+" h"; const d=Math.round(h/24); return d===1?"ontem":"há "+d+" dias"; }
 function fmtDay(d){ try{ return new Date(d+"T12:00").toLocaleDateString("pt-PT",{weekday:"short",day:"numeric",month:"short"}); }catch(e){ return d; } }
@@ -1869,6 +1869,7 @@ function answer(ok, btn, typed){
 }
 function tick(){ const el = $("#timer"); if (!el || !session || !session.deadline) return; const left = Math.max(0, session.deadline-Date.now()); el.textContent = Math.floor(left/60000)+":"+String(Math.floor(left%60000/1000)).padStart(2,"0"); if (left<=0){ session.i = session.list.length; renderSession(); return; } setTimeout(tick, 1000); }
 function finishSession(){
+  if (session && session.missao){ const first = !(S.m2||{})[today()]; (S.m2||(S.m2={}))[today()] = true; if (first){ gainXP(20, true); setTimeout(()=>toast("🏁 <b>Missão de hoje cumprida!</b> Trabalhaste a sério.", true), 300); } }
   const s = session; if (s.mode==="nivel") return finishLevel(s); const n = s.answers.length; const pct = n? Math.round(100*s.ok/n) : 0;
   if (s.mode==="sim"){ S.sims.push({d:today(), score:pct, n}); }
   if (s.mode==="fqsim"){ (S.fqsims=S.fqsims||[]).push({d:today(), t:Date.now(), score:pct, n}); }
@@ -1924,11 +1925,11 @@ function bankOf(subj){
 }
 function subjName(subj){ return SUBJ[subj] || ((BANCO.EXTRA||{})[subj]||{}).nome || subj; }
 function lvState(){ return S.lv || (S.lv = {sims:[], seen:{}}); }
-function nextTest(subj){
+function nextTest_old(subj){
   const t = today();
   return (BANCO.TESTES||[]).filter(x=>x.subj===subj && x.data>=t).sort((a,b)=>a.data<b.data?-1:1)[0] || null;
 }
-function testSkills(subj){
+function testSkills_old(subj){
   const nt = nextTest(subj);
   if (nt && nt.temas && nt.temas.length) return nt.temas;
   return Object.keys(SKILLS).filter(k=>SKILLS[k].s===subj);
@@ -2051,7 +2052,7 @@ function finishLevel(s){
   <section class="card stack"><h3>A seguir</h3><p class="small">${esc(sg.why)}</p><div class="row"><button class="primary" id="lv-next">Nível ${sg.lvl}%</button>${wrong.length? `<button id="lv-focus">Teste focado nos erros</button>`:""}<button class="ghost" id="lv-home">Voltar</button></div></section>`;
   $("#lv-next").onclick = ()=>{ session=null; startLevel(s.subj, sg.lvl); };
   const fb = $("#lv-focus"); if (fb) fb.onclick = ()=>{ session=null; startLevel(s.subj, 80, {focus:true, n:12}); };
-  $("#lv-home").onclick = ()=>{ session=null; setTab("testes"); };
+  $("#lv-home").onclick = ()=>{ session=null; TR.subj = s.subj; setTab(ROLE==="pai"?"painel":"treinar"); };
 }
 
 /* ---------- Inglês de base: ouvir e falar sem medo ---------- */
@@ -2129,7 +2130,7 @@ function renderExtra(subj){
   <section class="grid2"><button data-x="treino">Treino misto <span class="small muted">(12)</span></button><button data-x="cards">Cartões</button><button class="primary" data-x="sim">Simulados por níveis</button></section>
   <section class="card stack"><h3>Como estás</h3>${ks.map(meterRow).join("")}</section>`;
   view.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{ const a=b.dataset.x;
-    if (a==="sim"){ TESTES_SUBJ = subj; setTab("testes"); return; }
+    if (a==="sim"){ TR.subj = subj; setTab("treinar"); return; }
     startSession(a==="cards"?"Cartões":"Treino", subj, buildPT(12, null, {bank:ex.itens, cards:a==="cards"})); });
 }
 
@@ -2202,6 +2203,7 @@ async function cloudApi(){
     id: async ()=>uid,
     isOwner: async ()=>{ try { await fs.doc("config/pai").get(); return true; } catch(e){ return false; } }
   };
+  watchPlano(fs);
   return [fs, user];
 }
 function cloudCard(){
@@ -2233,8 +2235,344 @@ function bindCloud(){
 }
 window.addEventListener("online", ()=>{ if (dbRef) pushDb(); });
 
+
+/* ============================================================
+   EXPERIÊNCIA v2 (7/12): a aluna tem 3 separadores (Hoje, Treinar, Eu);
+   o pai tem 2 (Painel, Matéria e testes).
+   Princípios: um botão óbvio por dia; no máximo 2–3 escolhas por ecrã (Maimaran 2017);
+   perguntas e espaçamento em vez de reler (Dunlosky et al. 2013);
+   elogio ao esforço e à estratégia (Mueller & Dweck 1998); jogo leve, centrado em competência
+   (Sailer & Homner 2020); sequência com escudos, sem castigo.
+   ============================================================ */
+const MAPA = BANCO.MAPA || {};
+const PL_KEY = "missao-plano-v1";
+let PL = null;
+try { PL = JSON.parse(localStorage.getItem(PL_KEY) || "null"); } catch(e) {}
+if (!PL) PL = JSON.parse(JSON.stringify(BANCO.PLANO_INICIAL || {v:1, dadas:{}, testes:[], atualizado:0}));
+let ROLE = "aluna";
+let plWatch = null, plSaveT = null;
+
+function plStore(){ try { localStorage.setItem(PL_KEY, JSON.stringify(PL)); } catch(e) {} }
+function watchPlano(fs){
+  if (plWatch) return;
+  plWatch = fs.doc("plano/atual").onSnapshot(d=>{
+    if (d.exists){ const x = d.data(); if ((x.atualizado||0) >= (PL.atualizado||0)){ PL = x; plStore(); if (!session) render(); } }
+    else if (ROLE==="pai") savePlano();       // primeira vez: o pai publica o plano inicial
+  }, ()=>{});
+}
+function savePlano(){
+  PL.atualizado = Date.now(); plStore();
+  clearTimeout(plSaveT);
+  plSaveT = setTimeout(()=>{ if (FB.ready && FB.user && ROLE==="pai"){ firebase.firestore().doc("plano/atual").set(PL).catch(()=>toast("Não consegui gravar na nuvem. Fica guardado aqui e tento outra vez.")); } }, 800);
+}
+window.addEventListener("online", ()=>{ if (ROLE==="pai" && FB.ready) savePlano(); });
+
+/* ---------- consultas ao plano ---------- */
+const itensOf = s => (MAPA[s] && MAPA[s].itens) || [];
+const itemById = id => { for (const s in MAPA){ const x = itensOf(s).find(i=>i.id===id); if (x) return x; } return null; };
+const dadasOf = s => new Set((PL.dadas||{})[s] || []);
+function skillsOfTemas(ids){ const ks = new Set(); ids.forEach(id=>{ const x = itemById(id); if (x) (x.k||[]).forEach(k=>ks.add(k)); }); return [...ks].filter(k=>SKILLS[k]); }
+function proxTestes(){ const t = today(); return (PL.testes||[]).filter(x=>x.data>=t).sort((a,b)=>a.data<b.data?-1:1); }
+function testeDe(subj){ return proxTestes().find(x=>x.subj===subj) || null; }
+function hasContent(subj){ return subj==="ma" || subj==="en" || bankOf(subj).length>0; }
+function subjLabel(s){ return (MAPA[s] && MAPA[s].nome) || subjName(s); }
+function quando(d){ const n = dayDiff(today(), d); return n===0? "hoje" : n===1? "amanhã" : n<7? `daqui a ${n} dias` : fmtDay(d); }
+
+/* nextTest / testSkills passam a ler o plano do pai */
+function nextTest(subj){ const x = testeDe(subj); if (x) return {subj, data:x.data, temas:skillsOfTemas(x.temas||[])}; return nextTest_old(subj); }
+function testSkills(subj){
+  const x = testeDe(subj); if (x){ const ks = skillsOfTemas(x.temas||[]); if (ks.length) return ks; }
+  const d = skillsOfTemas([...dadasOf(subj)]); if (d.length) return d;
+  return testSkills_old(subj);
+}
+function temaMastery(item){ const ms = (item.k||[]).map(k=>mastery(k)).filter(x=>x!==null); return ms.length? ms.reduce((a,b)=>a+b,0)/ms.length : null; }
+
+/* ---------- separadores conforme quem entrou ---------- */
+const ICON = {
+  hoje:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  treinar:'<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',
+  eu:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  painel:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+  materia:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'
+};
+const TABS = {aluna:[["hoje","Hoje"],["treinar","Treinar"],["eu","Eu"]], pai:[["painel","Painel"],["materia","Matéria e testes"]]};
+function buildTabs(){
+  const nav = document.querySelector(".tabs"); if (!nav) return;
+  nav.innerHTML = TABS[ROLE].map(([k,n])=>`<button data-tab="${k}" aria-current="${k===tab?"page":"false"}"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${ICON[k]}</svg></span>${n}</button>`).join("");
+  nav.style.gridTemplateColumns = `repeat(${TABS[ROLE].length},1fr)`;
+  nav.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
+  const hud = document.getElementById("hud"); if (hud && hud.parentElement) hud.parentElement.style.display = ROLE==="pai"? "none" : "";
+}
+function setRole(r){ if (ROLE===r) return; ROLE = r; buildTabs(); setTab(r==="pai"? "painel" : "hoje"); }
+
+const VIEWS = {hoje:()=>renderHoje2(), treinar:()=>renderTreinar(), eu:()=>renderEU2(), painel:()=>renderPainel(), materia:()=>renderMateria(),
+  pai:()=>renderPainel(), testes:()=>renderTreinar(),
+  pt:()=>oldView(renderPT,"pt"), en:()=>oldView(renderEN,"en"), ma:()=>oldView(renderMA,"ma"), fq:()=>oldView(renderFQ,"fq"), fr:()=>oldView(renderFR,"fr"), tutor:()=>renderTutor()};
+function oldView(fn, subj){ fn(); view.insertAdjacentHTML("afterbegin", `<button class="ghost" id="back-tr">← ${esc(subjLabel(subj))}</button>`); $("#back-tr").onclick = ()=>{ TR.subj = subj; setTab("treinar"); }; }
+
+/* ============================================================
+   HOJE: o próximo teste e um só botão
+   ============================================================ */
+const MIS_N = 12;
+function missaoSubj(){
+  const t = proxTestes().find(x=>dayDiff(today(), x.data)<=10 && hasContent(x.subj) && x.subj!=="ma");
+  if (t && bankOf(t.subj).length) return t.subj;
+  // sem teste perto: a disciplina com mais coisas para reforçar
+  const cands = ["pt","fq","fr"].concat(Object.keys(BANCO.EXTRA||{})).filter(s=>bankOf(s).length && dadasOf(s).size);
+  return cands.sort((a,b)=>wrongIds(b).size - wrongIds(a).size)[0] || "pt";
+}
+function missaoFeita(){ return !!((S.m2||{})[today()]); }
+function startMissao(){
+  const subj = missaoSubj(); const sg = suggestLevel(subj);
+  let list = buildLevel(subj, Math.min(sg.lvl, 90), {n: MIS_N});
+  list = list.slice(0, MIS_N);
+  if (!list.length){ toast("Ainda não há perguntas para a matéria marcada. Pede ao pai para mandar fotos ao Claude.", true); return; }
+  startSession("Missão de hoje · " + subjLabel(subj), subj, list, "treino");
+  session.missao = true;
+}
+function renderHoje2(){
+  const tests = proxTestes(); const t = tests[0]; const feita = missaoFeita();
+  const td = (S.days[today()]||{n:0}).n; const st = streak();
+  const msub = missaoSubj();
+  view.innerHTML = `
+  <section class="card stack mission ${feita?"done":""}">
+    ${feita? `<h2>Missão cumprida ✓</h2><p>Hoje já treinaste ${td} perguntas. Amanhã há mais. Se quiseres, podes fazer outra.</p><button id="go-mis">Mais uma missão</button>`
+    : `<h2>A tua missão de hoje</h2><p>${MIS_N} perguntas de ${esc(subjLabel(msub))}, cerca de 10 minutos. Os erros antigos voltam para os arrumares de vez.</p><button class="primary big-btn" id="go-mis">Começar</button>`}
+  </section>
+
+  ${t? `<section class="card stack hero">
+    <p class="eyebrow">Próximo teste</p>
+    <h2>${esc(subjLabel(t.subj))} <span class="muted" style="font-weight:500">· ${quando(t.data)}</span></h2>
+    <p class="small">${(t.temas||[]).length} ${(t.temas||[]).length===1?"tema":"temas"}: ${esc((t.temas||[]).slice(0,3).map(id=>(itemById(id)||{}).t||"").filter(Boolean).join(", "))}${(t.temas||[]).length>3?"…":""}</p>
+    ${previsaoHTML(previsao(t.subj), false)}
+    <button id="go-test">Treinar para este teste</button>
+  </section>` : `<section class="card stack hero"><p class="eyebrow">Próximo teste</p><h2>Sem testes marcados</h2><p class="small muted">Quando o pai marcar um teste, aparece aqui.</p></section>`}
+
+  <section class="card stack">
+    <h3>Inglês: 3 minutos</h3><p class="small">Ouvir e repetir frases em voz alta. Não há respostas erradas aqui.</p>
+    <div class="row"><button id="go-ouvir">👂 Ouvir</button><button id="go-falar">🎤 Falar</button></div>
+  </section>
+
+  <section class="row strip">
+    <div><b>🔥 ${st}</b><span class="small muted">${st===1?"dia seguido":"dias seguidos"}</span></div>
+    <div><b>${td}/${DAILY_GOAL}</b><span class="small muted">perguntas hoje</span></div>
+    <div><b>🛡️ ${G().shields||0}</b><span class="small muted">escudos</span></div>
+  </section>
+  ${tests.length>1? `<section class="stack"><h3>Testes a seguir</h3>${tests.slice(1,4).map(x=>`<p class="small">${esc(subjLabel(x.subj))} · ${quando(x.data)}</p>`).join("")}</section>`:""}`;
+  const gt = $("#go-test"); if (gt) gt.onclick = ()=>{ TR.subj = t.subj; setTab("treinar"); };
+  $("#go-mis").onclick = startMissao;
+  $("#go-ouvir").onclick = ()=>startOuvir();
+  $("#go-falar").onclick = ()=>startFalar();
+}
+
+/* ============================================================
+   TREINAR: escolher a disciplina; dentro, no máximo 3 caminhos
+   ============================================================ */
+let TR = {subj:null};
+function subjsAluna(){
+  return Object.keys(MAPA).filter(s=>dadasOf(s).size || testeDe(s)).concat(Object.keys(BANCO.EXTRA||{}).filter(s=>!MAPA[s]));
+}
+function renderTreinar(){
+  if (TR.subj) return renderSubj(TR.subj);
+  const ss = subjsAluna();
+  view.innerHTML = `<section class="stack"><h2>Treinar</h2><p class="small muted">Escolhe a disciplina.</p></section>
+  <section class="stack">${ss.map(s=>{ const t = testeDe(s); const w = hasContent(s)? wrongIds(s).size : 0;
+    return `<button class="subj-row" data-s="${s}" ${hasContent(s)?"":"disabled"}><span class="dot ${s}"></span><span style="flex:1;text-align:left"><b>${esc(subjLabel(s))}</b><br><span class="small muted">${!hasContent(s)? "ainda sem perguntas" : t? "teste "+quando(t.data) : dadasOf(s).size+" temas dados"}${w? " · "+w+" a reforçar":""}</span></span><span aria-hidden="true">›</span></button>`; }).join("")}</section>`;
+  view.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{ TR.subj = b.dataset.s; renderTreinar(); window.scrollTo(0,0); });
+}
+function renderSubj(s){
+  const t = testeDe(s); const sg = bankOf(s).length? suggestLevel(s) : null; const w = bankOf(s).length? wrongIds(s).size : 0;
+  const temas = itensOf(s).filter(x=>dadasOf(s).has(x.id) || (t && (t.temas||[]).includes(x.id)));
+  const NOTES = {pt: typeof PT_NOTES!=="undefined"? PT_NOTES : "", fq: typeof FQ_NOTES!=="undefined"? FQ_NOTES : "", fr: typeof FR_NOTES!=="undefined"? FR_NOTES : ""}[s] || "";
+  let main = "";
+  if (s==="en"){
+    main = `<section class="card stack"><h3>Ouvir e falar sem medo</h3><p class="small">Frases do dia a dia. Ouves, repetes em voz alta e a app mostra as palavras que apanhou.</p>
+      <div class="row"><button class="primary" id="en-o">👂 Ouvir</button><button class="primary" id="en-f">🎤 Falar</button></div></section>`;
+  } else if (s==="ma"){
+    main = `<section class="card stack"><h3>Treinar</h3><p class="small">Contas sempre novas, com correção logo a seguir.</p><button class="primary" id="ma-go">Treino misturado</button></section>`;
+  } else {
+    main = `<section class="card stack"><h3>Simulado</h3><p class="small">${esc(sg.why)}</p>
+      <button class="primary big-btn" id="sim-go">Fazer o nível ${sg.lvl}%</button>
+      <details><summary class="small">Escolher outro nível</summary><div class="lvgrid" style="margin-top:10px">${LV.map(l=>`<button data-lv="${l}">${l}%</button>`).join("")}</div></details></section>
+      ${w? `<section class="card stack"><h3>A reforçar (${w})</h3><p class="small">Perguntas que falhaste. Acerta-as com certeza e saem da lista.</p><button id="err-go">Treinar os erros</button></section>`:""}`;
+  }
+  view.innerHTML = `<button class="ghost" id="tr-back">← Disciplinas</button>
+  <section class="stack"><h2>${esc(subjLabel(s))}</h2>${t? `<p class="small">Teste ${quando(t.data)} · ${(t.temas||[]).length} temas</p>`:""}</section>
+  ${main}
+  ${temas.length? `<section class="card stack"><h3>Por tema</h3>${temas.map(x=>{ const m = temaMastery(x); const pct = m===null? null : Math.round(m*100); const ok = (x.k||[]).length && hasContent(s);
+    return `<button class="tema-row" data-t="${x.id}" ${ok && s!=="en" && s!=="ma"?"":"disabled"}><span style="flex:1;text-align:left">${esc(x.t)}${t && (t.temas||[]).includes(x.id)? ' <span class="tag small">teste</span>':""}<span class="bar"><i style="width:${pct??0}%;background:${pct!==null&&pct>=90?"var(--ok)":"var(--accent)"}"></i></span></span><span class="small muted">${!ok? "sem perguntas" : pct===null? "novo" : pct>=90? "✓" : pct+"%"}</span></button>`; }).join("")}</section>`:""}
+  ${NOTES? `<details class="card"><summary><b>Resumos</b></summary><div class="stack" style="margin-top:10px">${NOTES}</div></details>`:""}
+  ${({pt:1,fq:1,fr:1,en:1,ma:1})[s]? `<p class="small"><button class="ghost" id="old-go">Mais treinos de ${esc(subjLabel(s))}</button></p>`:""}`;
+  $("#tr-back").onclick = ()=>{ TR.subj = null; renderTreinar(); };
+  const q = id => document.getElementById(id);
+  if (q("sim-go")) q("sim-go").onclick = ()=>startLevel(s, sg.lvl);
+  view.querySelectorAll("[data-lv]").forEach(b=>b.onclick=()=>startLevel(s, +b.dataset.lv));
+  if (q("err-go")) q("err-go").onclick = ()=>startLevel(s, 80, {focus:true, n:12});
+  if (q("en-o")) q("en-o").onclick = ()=>startOuvir();
+  if (q("en-f")) q("en-f").onclick = ()=>startFalar();
+  if (q("ma-go")) q("ma-go").onclick = ()=>startSession("Matemática", "ma", buildGen("ma", 12, ["ma.abs","ma.set","ma.sum","ma.cmp"]));
+  if (q("old-go")) q("old-go").onclick = ()=>setTab(s);
+  view.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{ const x = itemById(b.dataset.t); const list = buildLevel(s, 70, {skills:x.k}).slice(0,10);
+    if (!list.length){ toast("Ainda não há perguntas para este tema.", true); return; }
+    startSession(x.t, s, list, "treino"); });
+}
+
+/* ============================================================
+   EU: só o que é dela
+   ============================================================ */
+function renderEU2(){
+  view.innerHTML = `<section class="stack"><h2>Eu</h2></section>
+  ${gameCard()}
+  ${badgesSection()}
+  ${skinCard()}
+  ${cloudCard()}
+  <details class="card"><summary><b>Mais</b></summary><div class="stack" style="margin-top:10px">
+    <section class="stack"><h3>Mandar ao Claude</h3><p class="small">Copia o resumo e cola-o numa conversa com o Claude.</p><button id="copy">Copiar resumo</button></section>
+    <div id="bk"></div>
+    <section class="stack"><h3>Porque é que a app funciona assim</h3><ul class="small" style="margin:0;padding-left:20px;display:grid;gap:6px">
+      <li>Puxar da memória fixa mais do que reler.</li><li>O que acertas volta daqui a 1, 2, 4, 7 e 14 dias, para não esquecer.</li>
+      <li>Misturar temas treina-te para escolher a regra certa, como no teste.</li><li>Dizer se tinhas a certeza mostra os erros mais traiçoeiros.</li></ul></section>
+    <p class="small muted" id="sync"></p></div></details>`;
+  $("#bk").outerHTML = backupCard();
+  renderSync(); bindBackup(); bindSkin(); bindCloud();
+  $("#copy").onclick = async ()=>{ try { await navigator.clipboard.writeText(resumoText()); $("#copy").textContent="Copiado"; } catch(e){ $("#copy").textContent="Não deu para copiar"; } };
+}
+
+/* ============================================================
+   PAI: painel (métricas) e matéria e testes (configuração)
+   ============================================================ */
+function kidState(){ const k = CK.kids.filter(k=>k.id!==CK.me).sort((a,b)=>b.updated-a.updated)[0]; return k? k.st : null; }
+function withState(st, fn){ const keep = S; S = st; try { return fn(); } finally { S = keep; } }
+function renderPainel(){
+  renderPai();
+  const st = kidState();
+  const notas = (PL.testes||[]).filter(x=>x.nota!=null && x.nota!=="").sort((a,b)=>a.data<b.data?1:-1);
+  let html = "";
+  html += `<section class="card stack"><h3>Próximos testes</h3>${proxTestes().map(x=>`<div class="stack" style="gap:6px;padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(subjLabel(x.subj))} · ${quando(x.data)}</b>${st? previsaoHTML(previsao(x.subj, st), true) : '<p class="small muted">Ainda sem dados dela.</p>'}</div>`).join("") || `<p class="small muted">Nenhum teste marcado.</p>`}
+    ${notas.length? `<h3 style="margin-top:8px">Notas</h3>${notas.map(x=>`<p class="small">${esc(subjLabel(x.subj))} · ${fmtDay(x.data)}: <b>${esc(String(x.nota))}</b></p>`).join("")}`:""}</section>`;
+  if (st) html += withState(st, ()=>{ const days = Object.entries(S.days).sort().slice(-14); const tc = {C:0,A:0,L:0,V:0}; (S.errors||[]).forEach(e=>{ if (tc[e.type]!==undefined) tc[e.type]++; });
+    const mx = Math.max(1, ...days.map(([d,v])=>v.n));
+    return `<section class="card stack"><h3>Perguntas por dia (14 dias)</h3>${days.length? `<div style="display:flex;gap:4px;align-items:flex-end;height:90px">${days.map(([d,v])=>`<div title="${d}: ${v.c}/${v.n}" style="flex:1;background:var(--accent);opacity:.85;height:${Math.max(4,Math.round(86*v.n/mx))}px;border-radius:3px"></div>`).join("")}</div>`:"<p class='small muted'>Sem dados.</p>"}</section>
+    <section class="card stack"><h3>Tipos de erro</h3><p class="small">Conceito ${tc.C} · Atenção ${tc.A} · Leitura ${tc.L} · Vocabulário ${tc.V}</p></section>
+    <section class="card stack"><h3>Domínio por tema</h3>${Object.keys(SKILLS).filter(k=>mastery(k)!==null).map(meterRow).join("") || "<p class='small muted'>Sem dados.</p>"}</section>`; });
+  const first = view.querySelector("section"); if (first) first.insertAdjacentHTML("afterend", html); else view.insertAdjacentHTML("beforeend", html);
+  if (!(window.claude && window.claude.use)) view.querySelectorAll("section").forEach(sec=>{ const h = sec.querySelector("h3"); if (h && /tutor|Estimativa de nota/i.test(h.textContent)) sec.remove(); });
+}
+
+let MT = {subj:null, edit:null};
+function renderMateria(){
+  if (MT.edit) return renderTesteEdit();
+  const subj = MT.subj || Object.keys(MAPA)[0];
+  const d = dadasOf(subj); const its = itensOf(subj);
+  const groups = [...new Set(its.map(x=>x.g))];
+  const t = today();
+  const pend = (PL.testes||[]).filter(x=>x.data<t && (x.nota==null || x.nota==="")).sort((a,b)=>a.data<b.data?1:-1);
+  const falta = []; Object.keys(MAPA).forEach(s=>{ const tt = testeDe(s); const ids = new Set([...dadasOf(s), ...((tt&&tt.temas)||[])]);
+    itensOf(s).forEach(x=>{ if (ids.has(x.id) && !(x.k||[]).length) falta.push(subjLabel(s)+": "+x.t); }); });
+  view.innerHTML = `
+  <section class="stack"><h2>Matéria e testes</h2><p class="small muted">O que marcar aqui aparece logo na app da aluna.</p></section>
+  <section class="card stack"><div class="row" style="justify-content:space-between"><h3>Testes</h3><button class="primary" id="t-new">+ Novo teste</button></div>
+    ${proxTestes().map(x=>`<button class="subj-row" data-edit="${x.id}"><span class="dot ${x.subj}"></span><span style="flex:1;text-align:left"><b>${esc(subjLabel(x.subj))}</b> · ${fmtDay(x.data)}<br><span class="small muted">${(x.temas||[]).length} temas · ${quando(x.data)}</span></span><span>›</span></button>`).join("") || `<p class="small muted">Nenhum teste marcado.</p>`}
+    ${pend.length? `<h3 style="margin-top:6px">Que nota teve?</h3>${pend.slice(0,4).map(x=>`<div class="row"><span style="flex:1">${esc(subjLabel(x.subj))} · ${fmtDay(x.data)}</span><input data-nota="${x.id}" inputmode="decimal" placeholder="ex.: 87%" style="width:110px;font-size:16px"></div>`).join("")}`:""}
+  </section>
+  <section class="card stack"><h3>Matéria dada</h3><p class="small muted">Toca nos temas que a turma já deu.</p>
+    <div class="chips">${Object.keys(MAPA).map(s=>`<button data-ms="${s}" aria-pressed="${s===subj}">${esc(subjLabel(s))}</button>`).join("")}</div>
+    ${groups.map(g=>{ const gi = its.filter(x=>x.g===g); const all = gi.every(x=>d.has(x.id));
+      return `${g? `<div class="row" style="justify-content:space-between;margin-top:6px"><b class="small">${esc(g)}</b><button class="ghost small" data-grp="${esc(g)}">${all?"Desmarcar":"Marcar todos"}</button></div>`:""}
+      ${gi.map(x=>`<label class="check-row"><input type="checkbox" data-dada="${x.id}" ${d.has(x.id)?"checked":""}><span style="flex:1">${esc(x.t)}</span>${(x.k||[]).length? "" : '<span class="small muted">sem perguntas</span>'}</label>`).join("")}`; }).join("")}
+  </section>
+  ${falta.length? `<section class="card stack warn-card"><h3>Faltam perguntas</h3><p class="small">Para estes temas a app ainda não tem perguntas. Mande fotos da matéria ao Claude.</p><ul class="small" style="margin:0;padding-left:18px">${falta.slice(0,8).map(f=>`<li>${esc(f)}</li>`).join("")}</ul>${falta.length>8? `<p class="small muted">e mais ${falta.length-8}.</p>`:""}</section>`:""}`;
+  $("#t-new").onclick = ()=>{ MT.edit = {id:"t"+Date.now(), subj: subj, data: addDays(today(), 7), temas: null, nova:true}; renderMateria(); window.scrollTo(0,0); };
+  view.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{ MT.edit = JSON.parse(JSON.stringify((PL.testes||[]).find(x=>x.id===b.dataset.edit))); renderMateria(); window.scrollTo(0,0); });
+  view.querySelectorAll("[data-ms]").forEach(b=>b.onclick=()=>{ MT.subj = b.dataset.ms; renderMateria(); });
+  view.querySelectorAll("[data-dada]").forEach(c=>c.onchange=()=>{ const set = dadasOf(subj); c.checked? set.add(c.dataset.dada) : set.delete(c.dataset.dada);
+    PL.dadas = Object.assign({}, PL.dadas, {[subj]: itensOf(subj).map(x=>x.id).filter(id=>set.has(id))}); savePlano(); });
+  view.querySelectorAll("[data-grp]").forEach(b=>b.onclick=()=>{ const gi = its.filter(x=>x.g===b.dataset.grp).map(x=>x.id); const set = dadasOf(subj); const all = gi.every(id=>set.has(id));
+    gi.forEach(id=> all? set.delete(id) : set.add(id)); PL.dadas = Object.assign({}, PL.dadas, {[subj]: itensOf(subj).map(x=>x.id).filter(id=>set.has(id))}); savePlano(); renderMateria(); });
+  view.querySelectorAll("[data-nota]").forEach(inp=>inp.onchange=()=>{ const x = (PL.testes||[]).find(y=>y.id===inp.dataset.nota); if (x){ x.nota = inp.value.trim(); savePlano(); toast("Nota guardada."); renderMateria(); } });
+}
+/* matéria sugerida para um teste novo: o que foi dado e ainda não saiu em testes anteriores da disciplina */
+function sugeridos(subj, exceptId){
+  const usados = new Set(); (PL.testes||[]).filter(x=>x.subj===subj && x.id!==exceptId).forEach(x=>(x.temas||[]).forEach(id=>usados.add(id)));
+  const dd = [...dadasOf(subj)]; const novos = dd.filter(id=>!usados.has(id));
+  return novos.length? novos : dd;
+}
+function renderTesteEdit(){
+  const e = MT.edit; if (e.temas===null) e.temas = sugeridos(e.subj, e.id);
+  const its = itensOf(e.subj); const d = dadasOf(e.subj); const sel = new Set(e.temas);
+  const showAll = !!e.all; const lista = showAll? its : its.filter(x=>d.has(x.id) || sel.has(x.id));
+  view.innerHTML = `<button class="ghost" id="te-back">← Matéria e testes</button>
+  <section class="stack"><h2>${e.nova? "Novo teste" : "Editar teste"}</h2></section>
+  <section class="card stack"><h3>1. Disciplina</h3><div class="chips">${Object.keys(MAPA).map(s=>`<button data-es="${s}" aria-pressed="${s===e.subj}">${esc(subjLabel(s))}</button>`).join("")}</div></section>
+  <section class="card stack"><h3>2. Data</h3><input type="date" id="te-date" value="${e.data}" style="font-size:16px"></section>
+  <section class="card stack"><h3>3. Matéria que sai</h3><p class="small muted">Já vem escolhida a matéria dada desde o último teste. Ajuste se for preciso.</p>
+    ${lista.length? lista.map(x=>`<label class="check-row"><input type="checkbox" data-et="${x.id}" ${sel.has(x.id)?"checked":""}><span style="flex:1">${esc(x.t)}</span>${(x.k||[]).length? "" : '<span class="small muted">sem perguntas</span>'}</label>`).join("") : `<p class="small muted">Ainda não há matéria dada marcada nesta disciplina.</p>`}
+    <button class="ghost small" id="te-all">${showAll? "Mostrar só a matéria dada" : "Mostrar toda a matéria do ano"}</button></section>
+  <div class="row"><button class="primary" id="te-save">Guardar teste</button>${e.nova? "" : `<button class="ghost" id="te-del">Apagar</button>`}</div>`;
+  $("#te-back").onclick = ()=>{ MT.edit = null; renderMateria(); };
+  view.querySelectorAll("[data-es]").forEach(b=>b.onclick=()=>{ e.subj = b.dataset.es; e.temas = null; e.all = false; renderTesteEdit(); });
+  $("#te-date").onchange = ev=>{ e.data = ev.target.value; };
+  view.querySelectorAll("[data-et]").forEach(c=>c.onchange=()=>{ const s = new Set(e.temas); c.checked? s.add(c.dataset.et) : s.delete(c.dataset.et); e.temas = its.map(x=>x.id).filter(id=>s.has(id)); });
+  $("#te-all").onclick = ()=>{ e.all = !e.all; renderTesteEdit(); };
+  $("#te-save").onclick = ()=>{ if (!e.data){ toast("Falta a data."); return; } const x = {id:e.id, subj:e.subj, data:e.data, temas:e.temas||[], nota:e.nota??null};
+    PL.testes = (PL.testes||[]).filter(y=>y.id!==e.id).concat([x]);
+    // o que sai no teste conta como dado
+    const set = dadasOf(e.subj); x.temas.forEach(id=>set.add(id)); PL.dadas = Object.assign({}, PL.dadas, {[e.subj]: itensOf(e.subj).map(y=>y.id).filter(id=>set.has(id))});
+    savePlano(); MT.edit = null; toast("Teste guardado."); renderMateria(); };
+  const del = $("#te-del"); if (del) del.onclick = ()=>{ PL.testes = (PL.testes||[]).filter(y=>y.id!==e.id); savePlano(); MT.edit = null; renderMateria(); };
+}
+
+/* modo de demonstração do painel do pai sem conta (só para testes locais): abrir com #pai */
+if (location.hash==="#pai" && !self.FB_CONFIG_FORCE){ setTimeout(()=>{ ROLE = "aluna"; setRole("pai"); }, 0); }
+
+/* ============================================================
+   PREVISÃO DE NOTA, EVOLUÇÃO E PONTOS POR HORA
+   Leitura (estimativa, não facto): domínio de cada tema do teste (últimas respostas),
+   misturado com o último simulado com perguntas novas; a margem cresce com os temas ainda sem dados.
+   Pontos por hora: reta entre horas de treino acumuladas e % de acertos por dia na matéria do teste.
+   Calibrar com as notas reais que o pai regista.
+   ============================================================ */
+const mean = a => a.reduce((x,y)=>x+y,0)/a.length;
+function previsao(subj, st){
+  return withState(st||S, ()=>{
+    const t = testeDe(subj); if (!t) return null;
+    const temas = (t.temas||[]).map(itemById).filter(Boolean); if (!temas.length) return null;
+    const ms = temas.map(temaMastery); const known = ms.filter(m=>m!==null);
+    const avgK = known.length? mean(known) : null;
+    const comp = temas.map((x,i)=> ms[i]!==null? ms[i] : (x.k||[]).length? 0.45 : (avgK ?? 0.5));
+    let p = mean(comp)*100;
+    const r = readiness(subj); if (r && r.d && dayDiff(r.d, today())<=7) p = 0.5*p + 0.5*r.score;
+    const cover = known.length/temas.length;
+    const ks = new Set(testSkills(subj));
+    // por dia: acertos na matéria do teste e minutos de treino
+    const days = {};
+    sessionsOf(S).forEach(se=>{ const d = new Date(se.start); const key = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+      const inK = Object.entries(se.skills).filter(([k])=>ks.has(k)).reduce((a,[,n])=>a+n,0); const tot = Object.values(se.skills).reduce((a,n)=>a+n,0)||1;
+      const min = ((se.end-se.start)/60000 + 0.5) * inK/tot; (days[key] = days[key] || {min:0}).min += min; });
+    (S.log||[]).forEach(x=>{ if (!ks.has(x.k)) return; const o = days[x.d] || (days[x.d] = {min:0}); o.n=(o.n||0)+1; if (x.ok) o.c=(o.c||0)+1; });
+    const serie = Object.entries(days).filter(([d,v])=>(v.n||0)>=5).sort().slice(-14);
+    let acc = 0; const pts = serie.map(([d,v])=>{ acc += v.min/60; return {d, h:acc, y:100*v.c/v.n}; });
+    const ult7 = pts.filter(o=>dayDiff(o.d, today())<=7);
+    const evol = ult7.length>=2? Math.round(ult7[ult7.length-1].y - ult7[0].y) : null;
+    let pph = null;
+    if (pts.length>=3 && acc>=0.75){ const mx = mean(pts.map(o=>o.h)), my = mean(pts.map(o=>o.y));
+      const vx = mean(pts.map(o=>(o.h-mx)**2)); if (vx>0){ pph = mean(pts.map(o=>(o.h-mx)*(o.y-my)))/vx; pph = Math.max(0, Math.min(15, pph)); } }
+    const horas7 = Object.entries(days).filter(([d])=>dayDiff(d, today())<=7).reduce((a,[,v])=>a+v.min,0)/60;
+    const falta = pph? Math.max(0, (95-p)/pph) : null;
+    return {nota: Math.round(p), margem: Math.round(6 + 14*(1-cover)), cover, evol, pph: pph===null? null : Math.round(pph*10)/10, horas7: Math.round(horas7*10)/10, falta: falta===null? null : Math.round(falta*10)/10, teste: t};
+  });
+}
+function previsaoHTML(pv, forPai){
+  if (!pv) return "";
+  const ev = pv.evol===null? "" : `<span class="${pv.evol>=0?"up":"down"}">${pv.evol>=0?"▲ +":"▼ "}${pv.evol} pontos esta semana</span>`;
+  const ritmo = pv.pph? (forPai? `Cada hora de treino nesta matéria tem valido ≈ <b>+${pv.pph} pontos</b>.${pv.falta? ` Para chegar aos 95%: ≈ <b>${pv.falta} h</b>.`:""}` : `Cada hora de treino tem-te dado ≈ <b>+${pv.pph} pontos</b>.${pv.falta? ` Faltam ≈ ${Math.max(1,Math.round(pv.falta*60/15))} missões para os 95%.`:""}`)
+    : (forPai? "Ainda sem dados para o ritmo: precisa de 3 dias de treino nesta matéria." : "Treina 3 dias e eu calculo quanto sobe a tua nota por hora.");
+  return `<div class="prev"><div><span class="small muted">Nota prevista</span><div class="prev-n">${pv.nota}%<span class="small muted"> ±${pv.margem}</span></div></div><div class="small">${ev}</div></div>
+    <p class="small">${ritmo}</p>${forPai? `<p class="small muted">Treino nesta matéria nos últimos 7 dias: ${pv.horas7} h. Estimativa a partir das respostas na app; fica mais certa com as notas reais.</p>`:""}`;
+}
+
 /* arranque */
-applySkin();
+applySkin(); buildTabs();
 if (!(window.claude && window.claude.use)){ const tb = document.querySelector('[data-tab="tutor"]'); if (tb) tb.hidden = true; }
 useShieldIfNeeded();
 setTab("hoje");
