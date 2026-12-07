@@ -1921,6 +1921,7 @@ function bankOf(subj){
   if (subj==="pt") return PT;
   if (subj==="fq") return FQ;
   if (subj==="fr") return FR.concat(FRH);
+  if (subj==="en") return BANCO.EN || [];
   const ex = (BANCO.EXTRA||{})[subj]; return ex? ex.itens : [];
 }
 function subjName(subj){ return SUBJ[subj] || ((BANCO.EXTRA||{})[subj]||{}).nome || subj; }
@@ -2248,6 +2249,7 @@ const MAPA = BANCO.MAPA || {};
 const PL_KEY = "missao-plano-v1";
 let PL = null;
 try { PL = JSON.parse(localStorage.getItem(PL_KEY) || "null"); } catch(e) {}
+if (PL && (PL.v||1) < ((BANCO.PLANO_INICIAL||{}).v||1)) PL = null;   // mapa mudou: recomeça do plano inicial
 if (!PL) PL = JSON.parse(JSON.stringify(BANCO.PLANO_INICIAL || {v:1, dadas:{}, testes:[], atualizado:0}));
 let ROLE = "aluna";
 let plWatch = null, plSaveT = null;
@@ -2256,7 +2258,7 @@ function plStore(){ try { localStorage.setItem(PL_KEY, JSON.stringify(PL)); } ca
 function watchPlano(fs){
   if (plWatch) return;
   plWatch = fs.doc("plano/atual").onSnapshot(d=>{
-    if (d.exists){ const x = d.data(); if ((x.atualizado||0) >= (PL.atualizado||0)){ PL = x; plStore(); if (!session) render(); } }
+    if (d.exists){ const x = d.data(); if ((x.v||1) < (PL.v||1)){ if (ROLE==="pai") savePlano(); return; } if ((x.atualizado||0) >= (PL.atualizado||0)){ PL = x; plStore(); if (!session) render(); } }
     else if (ROLE==="pai") savePlano();       // primeira vez: o pai publica o plano inicial
   }, ()=>{});
 }
@@ -2385,22 +2387,21 @@ function renderSubj(s){
   const temas = itensOf(s).filter(x=>dadasOf(s).has(x.id) || (t && (t.temas||[]).includes(x.id)));
   const NOTES = {pt: typeof PT_NOTES!=="undefined"? PT_NOTES : "", fq: typeof FQ_NOTES!=="undefined"? FQ_NOTES : "", fr: typeof FR_NOTES!=="undefined"? FR_NOTES : ""}[s] || "";
   let main = "";
-  if (s==="en"){
-    main = `<section class="card stack"><h3>Ouvir e falar sem medo</h3><p class="small">Frases do dia a dia. Ouves, repetes em voz alta e a app mostra as palavras que apanhou.</p>
-      <div class="row"><button class="primary" id="en-o">👂 Ouvir</button><button class="primary" id="en-f">🎤 Falar</button></div></section>`;
-  } else if (s==="ma"){
+  const enTop = s==="en"? `<section class="card stack"><h3>Ouvir e falar sem medo</h3><p class="small">Frases do dia a dia. Ouves, repetes em voz alta e a app mostra as palavras que apanhou.</p>
+      <div class="row"><button id="en-o">👂 Ouvir</button><button id="en-f">🎤 Falar</button></div></section>` : "";
+  if (s==="ma"){
     main = `<section class="card stack"><h3>Treinar</h3><p class="small">Contas sempre novas, com correção logo a seguir.</p><button class="primary" id="ma-go">Treino misturado</button></section>`;
   } else {
     main = `<section class="card stack"><h3>Simulado</h3><p class="small">${esc(sg.why)}</p>
       <button class="primary big-btn" id="sim-go">Fazer o nível ${sg.lvl}%</button>
       <details><summary class="small">Escolher outro nível</summary><div class="lvgrid" style="margin-top:10px">${LV.map(l=>`<button data-lv="${l}">${l}%</button>`).join("")}</div></details></section>
-      ${w? `<section class="card stack"><h3>A reforçar (${w})</h3><p class="small">Perguntas que falhaste. Acerta-as com certeza e saem da lista.</p><button id="err-go">Treinar os erros</button></section>`:""}`;
+      ${enTop}${w? `<section class="card stack"><h3>A reforçar (${w})</h3><p class="small">Perguntas que falhaste. Acerta-as com certeza e saem da lista.</p><button id="err-go">Treinar os erros</button></section>`:""}`;
   }
   view.innerHTML = `<button class="ghost" id="tr-back">← Disciplinas</button>
   <section class="stack"><h2>${esc(subjLabel(s))}</h2>${t? `<p class="small">Teste ${quando(t.data)} · ${(t.temas||[]).length} temas</p>`:""}</section>
   ${main}
   ${temas.length? `<section class="card stack"><h3>Por tema</h3>${temas.map(x=>{ const m = temaMastery(x); const pct = m===null? null : Math.round(m*100); const ok = (x.k||[]).length && hasContent(s);
-    return `<button class="tema-row" data-t="${x.id}" ${ok && s!=="en" && s!=="ma"?"":"disabled"}><span style="flex:1;text-align:left">${esc(x.t)}${t && (t.temas||[]).includes(x.id)? ' <span class="tag small">teste</span>':""}<span class="bar"><i style="width:${pct??0}%;background:${pct!==null&&pct>=90?"var(--ok)":"var(--accent)"}"></i></span></span><span class="small muted">${!ok? "sem perguntas" : pct===null? "novo" : pct>=90? "✓" : pct+"%"}</span></button>`; }).join("")}</section>`:""}
+    return `<button class="tema-row" data-t="${x.id}" ${ok && s!=="ma"?"":"disabled"}><span style="flex:1;text-align:left">${esc(x.t)}${t && (t.temas||[]).includes(x.id)? ' <span class="tag small">teste</span>':""}<span class="bar"><i style="width:${pct??0}%;background:${pct!==null&&pct>=90?"var(--ok)":"var(--accent)"}"></i></span></span><span class="small muted">${!ok? "sem perguntas" : pct===null? "novo" : pct>=90? "✓" : pct+"%"}</span></button>`; }).join("")}</section>`:""}
   ${NOTES? `<details class="card"><summary><b>Resumos</b></summary><div class="stack" style="margin-top:10px">${NOTES}</div></details>`:""}
   ${({pt:1,fq:1,fr:1,en:1,ma:1})[s]? `<p class="small"><button class="ghost" id="old-go">Mais treinos de ${esc(subjLabel(s))}</button></p>`:""}`;
   $("#tr-back").onclick = ()=>{ TR.subj = null; renderTreinar(); };
