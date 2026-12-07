@@ -2452,7 +2452,8 @@ function renderSubj(s){
   if (q("en-f")) q("en-f").onclick = ()=>startFalar();
   if (q("ma-go")) q("ma-go").onclick = ()=>startSession("Matemática", "ma", buildGen("ma", 12, ["ma.abs","ma.set","ma.sum","ma.cmp"]));
   if (q("old-go")) q("old-go").onclick = ()=>setTab(s);
-  view.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{ const x = itemById(b.dataset.t); const list = buildLevel(s, 70, {skills:x.k}).slice(0,10);
+  view.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{ const x = itemById(b.dataset.t); let list = buildLevel(s, 70, {skills:x.k}).slice(0,10);
+    if (!list.length){ const cs = shuffle(bankOf(s).filter(q=>q.t==="card" && (x.k||[]).includes(q.k))).slice(0,6); if (cs.length){ startSession(x.t, s, cs); return; } }
     if (!list.length){ toast("Ainda não há perguntas para este tema.", true); return; }
     startSession(x.t, s, list, "treino"); });
 }
