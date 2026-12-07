@@ -1870,7 +1870,7 @@ function answer(ok, btn, typed){
 }
 function tick(){ const el = $("#timer"); if (!el || !session || !session.deadline) return; const left = Math.max(0, session.deadline-Date.now()); el.textContent = Math.floor(left/60000)+":"+String(Math.floor(left%60000/1000)).padStart(2,"0"); if (left<=0){ session.i = session.list.length; renderSession(); return; } setTimeout(tick, 1000); }
 function finishSession(){
-  if (session && session.missao){ const first = !(S.m2||{})[today()]; (S.m2||(S.m2={}))[today()] = true; if (first){ gainXP(20, true); setTimeout(()=>toast("🏁 <b>Missão de hoje cumprida!</b> Trabalhaste a sério.", true), 300); } }
+  if (session && session.missao) missaoFim(session);
   const s = session; if (s.mode==="nivel") return finishLevel(s); const n = s.answers.length; const pct = n? Math.round(100*s.ok/n) : 0;
   if (s.mode==="sim"){ S.sims.push({d:today(), score:pct, n}); }
   if (s.mode==="fqsim"){ (S.fqsims=S.fqsims||[]).push({d:today(), t:Date.now(), score:pct, n}); }
@@ -2363,23 +2363,72 @@ function missaoSubj(){
   return cands.sort((a,b)=>wrongIds(b).size - wrongIds(a).size)[0] || "pt";
 }
 function missaoFeita(){ return !!((S.m2||{})[today()]); }
-function startMissao(){
+/* ---------- três níveis de missão: ela escolhe todos os dias ---------- */
+const NIVEIS = {
+  b:{nome:"Manter", sub:"a chama não se apaga", n:9,  lvl:60, min:7,  xp:15, teto:80,  ic:"🟢", txt:"perguntas mais fáceis, para não perder o ritmo"},
+  m:{nome:"Subir",  sub:"a tua nota sobe",          n:15, lvl:0,  min:15, xp:30, teto:92,  ic:"🔵", txt:"nível ajustado a ti, com os erros antigos"},
+  p:{nome:"100%",   sub:"treino de teste a sério",      n:24, lvl:95, min:25, xp:60, teto:100, ic:"🔴", txt:"perguntas difíceis ao nível do teste e todos os erros"}};
+BADGES.push({id:"pro1", i:"🔴", n:"Rumo aos 100", d:"Fizeste a tua primeira missão 100%."},
+            {id:"pro5", i:"🏅", n:"Cinco vezes 100", d:"5 missões 100%."},
+            {id:"semana3", i:"📈", n:"Semana forte", d:"3 missões Subir ou 100% na mesma semana."});
+function nivelHoje(){ const v = (S.m2||{})[today()]; return v===true? "m" : (v||null); }
+function objetivoNivel(k, subj){
+  const t = testeDe(subj); const pv = t && previsao(subj); if (!pv) return null;
+  const nv = NIVEIS[k]; const dias = Math.max(1, dayDiff(today(), t.data) - 1);   // a véspera é só revisão leve
+  const pph = pv.pph || 8;                                                          // sem dados dela: estimativa prudente de +6 pontos por hora
+  const alvo = Math.round(Math.min(nv.teto, pv.nota + pph * dias * nv.min/60));
+  return {alvo: Math.max(alvo, Math.min(pv.nota, nv.teto)), dias, est: !pv.pph};
+}
+function startMissao(k){
+  k = NIVEIS[k]? k : "m"; const nv = NIVEIS[k];
   const subj = missaoSubj(); const sg = suggestLevel(subj);
-  let list = buildLevel(subj, Math.min(sg.lvl, 90), {n: MIS_N});
-  list = list.slice(0, MIS_N);
+  const lvl = nv.lvl || Math.min(sg.lvl, 85);
+  let list;
+  if (subj==="en"){   // Inglês: um terço a ouvir, um terço matéria do teste, um terço a falar em voz alta
+    const n3 = Math.round(nv.n/3), tk = testSkills("en").filter(k=>!["en.listen","en.trap","en.num","en.spell","en.date","en.speak","en.base"].includes(k));
+    const ouvir = buildLevel("en", lvl, {n:n3, skills:["en.listen","en.trap"]}).slice(0,n3);
+    const mat = buildLevel("en", lvl, {n:n3, skills: tk.length? tk : ["en.pp","en.u1","en.u2","en.u3","en.voc"]}).slice(0,n3);
+    const falar = shuffle(bankOf("en").filter(q=>q.t==="card" && q.k==="en.speak")).slice(0, nv.n-2*n3);
+    list = ouvir.concat(mat, falar);
+  } else list = buildLevel(subj, lvl, {n: nv.n}).slice(0, nv.n);
   if (!list.length){ toast("Ainda não há perguntas para a matéria marcada. Pede ao pai para mandar fotos ao Claude.", true); return; }
-  startSession("Missão de hoje · " + subjLabel(subj), subj, list, "treino");
-  session.missao = true;
+  startSession(nv.ic + " Missão " + nv.nome + " · " + subjLabel(subj), subj, list, "treino");
+  session.missao = k;
+}
+function missaoFim(se){
+  const k = NIVEIS[se.missao]? se.missao : "m"; const nv = NIVEIS[k];
+  const ant = nivelHoje(); const ordem = {b:1,m:2,p:3};
+  if (ant && ordem[ant] >= ordem[k]) return;                       // XP só conta uma vez por dia (e para o nível mais alto)
+  const ja = ant? NIVEIS[ant].xp : 0;
+  (S.m2||(S.m2={}))[today()] = k; gainXP(nv.xp - ja, true);
+  const msg = {b:"🟢 <b>Chama acesa!</b> Amanhã tentas o Subir?", m:"🔵 <b>Missão Subir cumprida!</b> A tua nota agradece.", p:"🔴 <b>Missão 100% cumprida!</b> Isto é treino de teste a sério."}[k];
+  setTimeout(()=>toast(msg + ` +${nv.xp} XP`, true), 300);
+  const vals = Object.values(S.m2).map(v=>v===true?"m":v);
+  if (k==="p") award("pro1"); if (vals.filter(v=>v==="p").length>=5) award("pro5");
+  const sem = Object.entries(S.m2).filter(([d,v])=>dayDiff(d, today())<7 && (v==="p"||v==="m"||v===true)).length; if (sem>=3) award("semana3");
+}
+function missaoCard(){
+  const msub = missaoSubj(); const h = nivelHoje(); const t = testeDe(msub);
+  const opc = (k, small)=>{ const nv = NIVEIS[k]; const o = objetivoNivel(k, msub);
+    return `<button class="nivel ${k===h?"feito":""}" data-niv="${k}"><span class="niv-top"><b>${nv.ic} ${nv.nome}</b><span class="small muted">${nv.sub}</span></span>
+      <span class="small">${nv.n} perguntas · ≈${nv.min} min · +${nv.xp} XP</span>
+      ${o? `<span class="niv-alvo">Nota-objetivo <b>${o.alvo}%</b></span>` : ""}</button>`; };
+  const o1 = objetivoNivel("m", msub);
+  if (h){ const nv = NIVEIS[h]; const up = h==="b"? ["m","p"] : h==="m"? ["p"] : [];
+    return `<section class="card stack mission done"><h2>Missão ${nv.nome} cumprida ✓</h2>
+      <p>${h==="p"? "Fizeste o máximo hoje. Descansa a cabeça, que também faz parte." : "Ainda dá para subir de nível hoje e ganhar o resto do XP."}</p>
+      ${up.length? `<div class="niveis">${up.map(k=>opc(k)).join("")}</div>` : `<button data-niv="p">Mais uma missão 100%</button>`}</section>`; }
+  return `<section class="card stack mission"><h2>Escolhe a missão de hoje</h2>
+    <p class="small">${esc(subjLabel(msub))}${t? ` · teste ${quando(t.data)}`:""}. Quanto mais alto, mais sobe a tua nota.</p>
+    <div class="niveis">${["b","m","p"].map(k=>opc(k)).join("")}</div>
+    ${o1? `<p class="small muted">Nota-objetivo = onde podes chegar no teste se fizeres este nível todos os dias até lá${o1.est? " (estimativa: fica mais certa ao fim de 3 dias de treino)":""}.</p>`:""}</section>`;
 }
 function renderHoje2(){
   const tests = proxTestes(); const t = tests[0]; const feita = missaoFeita();
   const td = (S.days[today()]||{n:0}).n; const st = streak();
   const msub = missaoSubj();
   view.innerHTML = `
-  <section class="card stack mission ${feita?"done":""}">
-    ${feita? `<h2>Missão cumprida ✓</h2><p>Hoje já treinaste ${td} perguntas. Amanhã há mais. Se quiseres, podes fazer outra.</p><button id="go-mis">Mais uma missão</button>`
-    : `<h2>A tua missão de hoje</h2><p>${MIS_N} perguntas de ${esc(subjLabel(msub))}, cerca de 10 minutos. Os erros antigos voltam para os arrumares de vez.</p><button class="primary big-btn" id="go-mis">Começar</button>`}
-  </section>
+  ${missaoCard()}
 
   ${t? `<section class="card stack hero">
     <p class="eyebrow">Próximo teste</p>
@@ -2401,7 +2450,7 @@ function renderHoje2(){
   </section>
   ${tests.length>1? `<section class="stack"><h3>Testes a seguir</h3>${tests.slice(1,4).map(x=>`<p class="small">${esc(subjLabel(x.subj))}${x.nome? " ("+esc(x.nome)+")":""} · ${quando(x.data)}</p>`).join("")}</section>`:""}`;
   const gt = $("#go-test"); if (gt) gt.onclick = ()=>{ TR.subj = t.subj; setTab("treinar"); };
-  $("#go-mis").onclick = startMissao;
+  view.querySelectorAll("[data-niv]").forEach(b=>b.onclick=()=>startMissao(b.dataset.niv));
   $("#go-ouvir").onclick = ()=>startOuvir();
   $("#go-falar").onclick = ()=>startFalar();
 }
@@ -2524,6 +2573,7 @@ function renderPainel(){
   if (st) html += withState(st, ()=>{ const days = Object.entries(S.days).sort().slice(-14); const tc = {C:0,A:0,L:0,V:0}; (S.errors||[]).forEach(e=>{ if (tc[e.type]!==undefined) tc[e.type]++; });
     const mx = Math.max(1, ...days.map(([d,v])=>v.n));
     return `<section class="card stack"><h3>Perguntas por dia (14 dias)</h3>${days.length? `<div style="display:flex;gap:4px;align-items:flex-end;height:90px">${days.map(([d,v])=>`<div title="${d}: ${v.c}/${v.n}" style="flex:1;background:var(--accent);opacity:.85;height:${Math.max(4,Math.round(86*v.n/mx))}px;border-radius:3px"></div>`).join("")}</div>`:"<p class='small muted'>Sem dados.</p>"}</section>
+    <section class="card stack"><h3>Missões escolhidas (14 dias)</h3>${(()=>{ const m = Object.entries(S.m2||{}).filter(([d])=>dayDiff(d, today())<14).map(([,v])=>v===true?"m":v); const c = {b:0,m:0,p:0}; m.forEach(v=>c[v]!==undefined&&c[v]++); return `<p class="small">🟢 Manter ${c.b} · 🔵 Subir ${c.m} · 🔴 100% ${c.p} · sem missão ${14-m.length}</p>`; })()}</section>
     <section class="card stack"><h3>Tipos de erro</h3><p class="small">Conceito ${tc.C} · Atenção ${tc.A} · Leitura ${tc.L} · Vocabulário ${tc.V}</p></section>
     <section class="card stack"><h3>Domínio por tema</h3>${Object.keys(SKILLS).filter(k=>mastery(k)!==null).map(meterRow).join("") || "<p class='small muted'>Sem dados.</p>"}</section>`; });
   html = `<section class="card stack"><div class="row" style="justify-content:space-between;align-items:center"><span class="small">Ver a app tal como ela a vê, com os dados dela.</span><button class="primary" id="ver-ela">Ver como a aluna</button></div></section>` + html;

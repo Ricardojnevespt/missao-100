@@ -352,10 +352,19 @@ details>summary{cursor:pointer;min-height:40px;display:flex;align-items:center}
 .viewas button{background:#fff;color:#000;border:0;min-height:36px;padding:4px 12px}
 body.va .wrap{padding-top:56px}
 
+/* três níveis da missão */
+.niveis{display:grid;gap:8px}
+.nivel{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:12px 14px;border-radius:14px;width:100%}
+.nivel .niv-top{display:flex;gap:8px;align-items:baseline;width:100%;justify-content:space-between}
+.nivel .niv-alvo{font-size:.95rem}
+.nivel .niv-alvo b{color:var(--accent);font-size:1.1rem}
+.nivel[data-niv="p"]{border:2px solid var(--accent)}
+.nivel.feito{opacity:.55}
+
 #confbox.need{outline:2px solid var(--accent);border-radius:12px;padding:6px}
 </style>
 <script src="config.js"></script>
 <script src="banco.js"></script>
-<script src="app.js?v=b34774f3d5"></script>
+<script src="app.js?v=28cfcc752f"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));}</script>
 </body></html>
