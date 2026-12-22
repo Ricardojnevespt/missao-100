@@ -361,10 +361,44 @@ body.va .wrap{padding-top:56px}
 .nivel[data-niv="p"]{border:2px solid var(--accent)}
 .nivel.feito{opacity:.55}
 
+/* férias de Natal */
+.fer-mini{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.fer-n{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--accent-soft);color:var(--ink)}
+.fer-n.ok{background:var(--ok);color:var(--card)}
+.fer-n.rever{background:var(--warn);color:var(--card)}
+.fer-n.meio{box-shadow:inset 0 0 0 2px var(--accent)}
+.fer-hoje{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.fer-dias{display:flex;gap:6px;flex-wrap:wrap}
+.fer-bl>summary{gap:12px;padding:4px 0}
+.fer-sum{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.fer-txt{display:flex;flex-direction:column;gap:14px;margin-top:12px}
+.fer-txt p,.notes p{margin:0 0 10px}
+.fer-txt .notes ol,.fer-ol{padding-left:24px}
+.fer-txt li{margin:0 0 12px;line-height:1.6}
+.fer-txt h3{margin-top:4px}
+.fer-ex{border-top:1px solid var(--line);padding-top:14px}
+.fer-in{padding:0 14px}
+.fer-in>div{padding-bottom:12px}
+.fer-play{background:var(--en);border-color:var(--en);color:var(--card)}
+.fer-txt blockquote{margin:0 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.fer-txt table{font-size:.86rem}
+.fer-txt td{overflow-wrap:break-word}
+details.fer-bl>.fer-txt,details>.fer-txt{padding-left:0;padding-right:0}
+.fer-in .notes{padding-left:0;padding-right:0}
+@media (max-width:600px){
+  .larga table,.larga tbody,.larga tr,.larga td{display:block}
+  .larga thead{display:none}
+  .larga tr{border-bottom:1px solid var(--line);padding:8px 0}
+  .larga td{border:0;padding:2px 0}
+  .larga td:not(:first-child)::before{content:attr(data-l) ": ";color:var(--muted)}
+  .larga td:first-child{font-weight:600}
+  .larga td:first-child:empty{display:none}
+}
+
 #confbox.need{outline:2px solid var(--accent);border-radius:12px;padding:6px}
 </style>
 <script src="config.js"></script>
 <script src="banco.js"></script>
-<script src="app.js?v=497429ab94"></script>
+<script src="app.js?v=6f8fa3a155"></script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));}</script>
 </body></html>

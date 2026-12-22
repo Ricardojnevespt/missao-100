@@ -262,7 +262,7 @@ function record(id, skill, ok, conf){
   save();
 }
 function mastery(skill, st){ const h = ((st||S).skills[skill]||{h:[]}).h; if (!h.length) return null; const last = h.slice(-20); return last.reduce((a,b)=>a+b,0)/last.length; }
-function streak(){ const used = (S.game&&S.game.shieldUsed)||[]; const okD = d => (S.days[d] && S.days[d].n>=10) || used.includes(d); let n=0, d=today(); if (!okD(d)) d = addDays(d,-1); while (okD(d)){ if (S.days[d] && S.days[d].n>=10) n++; d = addDays(d,-1);} return n; }
+function streak(){ const used = (S.game&&S.game.shieldUsed)||[]; const fez = d => (S.days[d] && S.days[d].n>=10) || ferEstudou(d); const okD = d => fez(d) || used.includes(d) || ferLivre(d); let n=0, d=today(); if (!okD(d)) d = addDays(d,-1); while (okD(d)){ if (fez(d)) n++; d = addDays(d,-1);} return n; }
 
 /* ============================================================
    GERADORES (Inglês e Matemática) — perguntas infinitas
@@ -911,9 +911,9 @@ function checkBadges(){
 /* escudo: se ontem falhou e há escudo, o escudo cobre o dia e a sequência não se perde */
 function useShieldIfNeeded(){
   const g = G(); const y = addDays(today(),-1);
-  if ((S.days[y]||{n:0}).n>=10 || g.shieldUsed.includes(y) || !(g.shields>0)) return;
+  if (ferEstudou(y) || ferLivre(y) || (S.days[y]||{n:0}).n>=10 || g.shieldUsed.includes(y) || !(g.shields>0)) return;
   const y2 = addDays(today(),-2);
-  if ((S.days[y2]||{n:0}).n>=10 || g.shieldUsed.includes(y2)){ g.shields--; g.shieldUsed.push(y); save(); setTimeout(()=>toast("🛡️ <b>Escudo usado</b><br>Ontem não estudaste, mas a sequência continua.", true), 800); }
+  if (ferEstudou(y2) || (S.days[y2]||{n:0}).n>=10 || g.shieldUsed.includes(y2)){ g.shields--; g.shieldUsed.push(y); save(); setTimeout(()=>toast("🛡️ <b>Escudo usado</b><br>Ontem não estudaste, mas a sequência continua.", true), 800); }
 }
 function renderHud(){
   const el = document.getElementById("hud"); if (!el) return; const L = levelOf(G().xp);
@@ -2436,6 +2436,7 @@ function renderHoje2(){
   const td = (S.days[today()]||{n:0}).n; const st = streak();
   const msub = missaoSubj();
   view.innerHTML = `
+  ${feriasCard()}
   ${missaoCard()}
 
   ${t? `<section class="card stack hero">
@@ -2461,6 +2462,7 @@ function renderHoje2(){
   view.querySelectorAll("[data-niv]").forEach(b=>b.onclick=()=>startMissao(b.dataset.niv));
   $("#go-ouvir").onclick = ()=>startOuvir();
   $("#go-falar").onclick = ()=>startFalar();
+  bindFeriasCard();
 }
 
 /* ============================================================
@@ -2498,7 +2500,8 @@ function renderSubj(s){
   ${main}
   ${temas.length? `<section class="card stack"><h3>Por tema</h3>${temas.map(x=>{ const m = temaMastery(x); const pct = m===null? null : Math.round(m*100); const ok = (x.k||[]).length && hasContent(s);
     return `<button class="tema-row" data-t="${x.id}" ${ok && s!=="ma"?"":"disabled"}><span style="flex:1;text-align:left">${esc(x.t)}${t && (t.temas||[]).includes(x.id)? ' <span class="tag small">teste</span>':""}<span class="bar"><i style="width:${pct??0}%;background:${pct!==null&&pct>=90?"var(--ok)":"var(--accent)"}"></i></span></span><span class="small muted">${!ok? "sem perguntas" : pct===null? "novo" : pct>=90? "✓" : pct+"%"}</span></button>`; }).join("")}</section>`:""}
-  ${NOTES? `<details class="card"><summary><b>Resumos</b></summary><div class="stack" style="margin-top:10px">${NOTES}</div></details>`:""}
+  ${NOTES? `<details class="card"><summary><b>Resumo rápido</b></summary><div class="stack" style="margin-top:10px">${NOTES}</div></details>`:""}
+  ${resumosDe(s)}
   ${({pt:1,fq:1,fr:1,en:1,ma:1})[s]? `<p class="small"><button class="ghost" id="old-go">Mais treinos de ${esc(subjLabel(s))}</button></p>`:""}`;
   $("#tr-back").onclick = ()=>{ TR.subj = null; renderTreinar(); };
   const q = id => document.getElementById(id);
@@ -2575,7 +2578,7 @@ function renderPainel(){
   try { renderPai(); } finally { CK.kids = keep; }
   const st = kidState();
   const notas = (PL.testes||[]).filter(x=>x.nota!=null && x.nota!=="").sort((a,b)=>a.data<b.data?1:-1);
-  let html = "";
+  let html = feriasPaiCard();
   html += `<section class="card stack"><h3>Próximos testes</h3>${proxTestes().map(x=>`<div class="stack" style="gap:6px;padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(subjLabel(x.subj))}${x.nome? " · "+esc(x.nome):""} · ${quando(x.data)}</b>${st? previsaoHTML(previsao(x.subj, st), true) : '<p class="small muted">Ainda sem dados dela.</p>'}</div>`).join("") || `<p class="small muted">Nenhum teste marcado.</p>`}
     ${notas.length? `<h3 style="margin-top:8px">Notas</h3>${notas.map(x=>`<p class="small">${esc(subjLabel(x.subj))} · ${fmtDay(x.data)}: <b>${esc(String(x.nota))}</b></p>`).join("")}`:""}</section>`;
   if (st) html += withState(st, ()=>{ const days = Object.entries(S.days).sort().slice(-14); const tc = {C:0,A:0,L:0,V:0}; (S.errors||[]).forEach(e=>{ if (tc[e.type]!==undefined) tc[e.type]++; });
@@ -2587,7 +2590,7 @@ function renderPainel(){
   html = `<section class="card stack"><div class="row" style="justify-content:space-between;align-items:center"><span class="small">Ver a app tal como ela a vê, com os dados dela.</span><button class="primary" id="ver-ela">Ver como a aluna</button></div></section>` + html;
   const first = view.querySelector("section"); if (first) first.insertAdjacentHTML("afterend", html); else view.insertAdjacentHTML("beforeend", html);
   view.insertAdjacentHTML("beforeend", importCard() + contaPai()); bindContaPai(); bindImport();
-  $("#ver-ela").onclick = verComoEla;
+  $("#ver-ela").onclick = verComoEla; bindFeriasCard();
   if (!(window.claude && window.claude.use)) view.querySelectorAll("section").forEach(sec=>{ const h = sec.querySelector("h3"); if (h && /tutor|Estimativa de nota/i.test(h.textContent)) sec.remove(); });
 }
 
@@ -2702,6 +2705,155 @@ function previsaoHTML(pv, forPai){
   return `<div class="prev"><div><span class="small muted">Nota prevista</span><div class="prev-n">${pv.nota}%<span class="small muted"> ±${pv.margem}</span></div></div><div class="small">${ev}</div></div>
     <p class="small">${ritmo}</p>${forPai? `<p class="small muted">Treino nesta matéria nos últimos 7 dias: ${pv.horas7} h. Estimativa a partir das respostas na app; fica mais certa com as notas reais.</p>`:""}`;
 }
+
+
+/* ============================================================
+   FÉRIAS DE NATAL (22/12): plano por dias dentro da app.
+   Dados em BANCO.FERIAS e BANCO.RESUMOS (gen_ferias.py). O que ela marca fica em S.fer
+   e segue para a nuvem com o resto do progresso.
+   S.fer["1-0"] = {d:"2026-12-22", e:0|1 (0 = no máximo 1 erro), p, de (pontos nos mini-testes)}
+   ============================================================ */
+const FER = BANCO.FERIAS || null;
+const RESUMOS = BANCO.RESUMOS || {};
+const FER_XP = {en:20, bl:20, mt:30, ex:15};
+let FV = {dia:null, sol:{}, abertos:null};   // o que está aberto no ecrã
+
+const ferDiaI = d => FER? FER.dias.findIndex(x=>x.d===d) : -1;
+const ferBlocos = i => i==="x"? FER.extra : FER.dias[i].b;
+const ferKey = (i,j) => (i==="x"? "x" : i+1) + "-" + j;
+const ferFeitos = (i, st) => ferBlocos(i).filter((b,j)=>((st||S).fer||{})[ferKey(i,j)]).length;
+const ferCompleto = (i, st) => ferFeitos(i, st)===ferBlocos(i).length;
+const ferMin = i => ferBlocos(i).reduce((a,b)=>a+b.min,0);
+const ferData = d => { const x = new Date(d+"T12:00"); return ["dom","seg","ter","qua","qui","sex","sáb"][x.getDay()]+" "+x.getDate()+"/"+(x.getMonth()+1); };
+function ferTitulo(i){
+  const bl = ferBlocos(i).filter(b=>b.tipo==="bl").map(b=>b.t), mt = ferBlocos(i).filter(b=>b.tipo==="mt").map(b=>b.t.replace("Mini-teste de ",""));
+  const m = mt.length? `mini-teste${mt.length>1?"s":""} de ${mt.join(", ")}` : "";
+  const t = bl.concat(m||[]).join(bl.length + mt.length===2? " e " : ", "); return t[0].toUpperCase()+t.slice(1);
+}
+/* sequência de dias: estudar no papel também conta, e os dias livres do plano não a quebram */
+function ferEstudou(d, st){ return Object.values((st||S).fer||{}).some(x=>x.d===d); }
+function ferLivre(d){ return !!(FER && FER.livres.includes(d)); }
+
+/* ---------- cartão no Hoje ---------- */
+function feriasCard(){
+  const t = today(); if (!FER || t<FER.ini || t>FER.ate) return "";
+  if (t>FER.fim) return `<section class="card stack hero"><p class="eyebrow">Inglês, 15 minutos por noite</p><h2>Até ao Speaking</h2>
+    <div class="notes">${FER.depois}</div><div class="row"><button data-fer="lista">Plano e resumos das férias</button></div></section>`;
+  const i = ferDiaI(t); const porFazer = FER.dias.map((x,k)=>k).filter(k=>FER.dias[k].d<t && !ferCompleto(k));
+  const falta = porFazer.length? `<p class="small muted">Por acabar: dia ${porFazer.map(k=>k+1).join(", ")}. Não juntes dois dias: deixa para quando tiveres mais tempo.</p>` : "";
+  if (i<0){ const p = FER.dias.findIndex(x=>x.d>t);
+    return `<section class="card stack hero"><p class="eyebrow">Férias de Natal</p><h2>Hoje é dia livre</h2><p class="small">O dia ${p+1} é ${quando(FER.dias[p].d)}: ${esc(ferTitulo(p))}.</p>${falta}
+      <div class="row"><button data-fer="lista">Ver o plano</button></div></section>`; }
+  const n = ferFeitos(i), tot = ferBlocos(i).length;
+  if (n===tot) return `<section class="card stack mission done"><p class="eyebrow">Férias de Natal</p><h2>Dia ${i+1} feito ✓</h2><p>O resto do dia é teu.</p>${falta}<div class="row"><button data-fer="lista">Ver o plano</button></div></section>`;
+  return `<section class="card stack mission"><p class="eyebrow">Férias de Natal · ${ferMin(i)} minutos</p><h2>Dia ${i+1}: ${esc(ferTitulo(i))}</h2>
+    <ul class="fer-mini">${ferBlocos(i).map((b,j)=>`<li>${(S.fer||{})[ferKey(i,j)]?"✓":"○"} ${esc(b.t)}${b.tipo==="en"?": "+esc(b.sub.toLowerCase()):""} <span class="muted">· ${b.min} min</span></li>`).join("")}</ul>
+    <button class="primary big-btn" data-fer="${i}">${n? "Continuar" : "Começar o dia "+(i+1)}</button>${falta}
+    <button class="ghost small" data-fer="lista">Ver os 9 dias</button></section>`;
+}
+function bindFeriasCard(){ view.querySelectorAll("[data-fer]").forEach(b=>b.onclick=()=>abrirFerias(b.dataset.fer)); }
+function abrirFerias(x){ FV = {dia: x==="lista"? null : x==="x"? "x" : +x, sol:{}, abertos:null}; setTab("ferias"); }
+
+/* ---------- lista dos dias ---------- */
+function renderFerias(){
+  if (!FER){ setTab("hoje"); return; }
+  if (FV.dia!==null) return renderFeriasDia(FV.dia);
+  const st = ferEstado(); const t = today();
+  view.innerHTML = `<button class="ghost" id="fer-back">← ${ROLE==="pai"?"Painel":"Hoje"}</button>
+  <section class="stack"><h2>Férias de Natal</h2><p class="small">9 dias, cerca de 1 hora. Começa sempre pelo Inglês. Livres: 24, 25 e 31/12 e 1/01.</p>
+    <p class="small"><b>Só tens meia hora?</b> Faz o Inglês, o primeiro resumo e 3 exercícios.</p></section>
+  <section class="stack">${FER.dias.map((x,i)=>{ const n = ferFeitos(i, st), tot = x.b.length;
+    return `<button class="subj-row${x.d===t?" fer-hoje":""}" data-dia="${i}"><span class="fer-n${n===tot?" ok":""}">${n===tot?"✓":i+1}</span><span style="flex:1;text-align:left"><b>${esc(ferTitulo(i))}</b><br><span class="small muted">${x.d===t?"hoje":ferData(x.d)} · ${ferMin(i)} min${n && n<tot? ` · ${n} de ${tot} feitos`:""}</span></span><span aria-hidden="true">›</span></button>`; }).join("")}
+    <button class="subj-row" data-dia="x"><span class="fer-n">+</span><span style="flex:1;text-align:left"><b>Extra, se te apetecer</b><br><span class="small muted">Português, Francês e escrita</span></span><span aria-hidden="true">›</span></button></section>
+  <details class="card"><summary><b>Como estudar cada bloco</b></summary><ol class="small fer-ol"><li>Lê o resumo (5 a 10 minutos).</li><li>Tapa e conta por palavras tuas. O que não saiu, lê outra vez.</li><li>Faz os exercícios num papel, sem olhar. Ao lado, a tua confiança de 1 a 5.</li><li>Vê as soluções e marca cada erro: conceito, atenção, leitura do enunciado ou vocabulário.</li></ol><p class="small">Um bloco fica feito com 1 erro, no máximo. ◇ quer dizer: se ainda não deste esta parte nas aulas, salta-a.</p></details>
+  <details class="card"><summary><b>Depois das férias: Inglês até 20/01</b></summary><div class="notes" style="margin-top:10px">${FER.depois}</div></details>
+  <section class="stack"><h3>Todos os resumos</h3>${Object.keys(RESUMOS).map(id=>resumoDet(id)).join("")}</section>`;
+  $("#fer-back").onclick = ()=>setTab(ROLE==="pai"?"painel":"hoje");
+  view.querySelectorAll("[data-dia]").forEach(b=>b.onclick=()=>{ FV = {dia: b.dataset.dia==="x"? "x" : +b.dataset.dia, sol:{}, abertos:null}; renderFerias(); window.scrollTo(0,0); });
+}
+function resumoDet(id, so){ const r = RESUMOS[id], t = r.t[0].toUpperCase()+r.t.slice(1);
+  return `<details class="card"><summary><span class="fer-sum">${so? `<b>${esc(t)}</b>` : `<b>${esc(subjLabel(r.s))}</b><span class="small muted">${esc(t)}</span>`}</span></summary><div class="notes fer-txt">${r.h}</div></details>`; }
+function resumosDe(s){ const ids = Object.keys(RESUMOS).filter(id=>RESUMOS[id].s===s); return ids.length? `<section class="stack"><h3>Resumos</h3>${ids.map(id=>resumoDet(id, true)).join("")}</section>` : ""; }
+
+/* ---------- um dia ---------- */
+function ferEstado(){ return ROLE==="pai"? (kidState() || blank()) : S; }
+function renderFeriasDia(i){
+  const bs = ferBlocos(i); const st = ferEstado(); const pai = ROLE==="pai"; const marca = (st.fer||{});
+  if (!FV.abertos){ const p = bs.findIndex((b,j)=>!marca[ferKey(i,j)]); FV.abertos = {[p<0? 0 : p]:true}; }
+  view.innerHTML = `<button class="ghost" id="fer-back">← Os 9 dias</button>
+  <section class="stack"><p class="eyebrow">${i==="x"? "Extra" : `Dia ${i+1} · ${ferData(FER.dias[i].d)} · ${ferMin(i)} minutos`}</p><h2>${i==="x"? "Se te apetecer" : esc(ferTitulo(i))}</h2></section>
+  ${bs.map((b,j)=>{ const m = marca[ferKey(i,j)];
+    return `<details class="card fer-bl" data-j="${j}" ${FV.abertos[j]?"open":""}><summary><span class="fer-n${m? (m.e? " rever":" ok"):""}">${m? (m.e?"↻":"✓") : j+1}</span><span class="fer-sum"><b>${esc(b.t)}</b><span class="small muted">${b.sub? esc(b.sub)+" · ":""}${b.min} min${m && m.p!=null? ` · ${m.p} em ${m.de}`:""}</span></span></summary>
+      <div class="fer-txt">${ferCorpo(b, i, j, m, pai)}</div></details>`; }).join("")}
+  ${!pai && i!=="x" && ferCompleto(i)? `<section class="card stack mission done"><h2>Dia ${i+1} feito ✓</h2><p>O resto do dia é teu.</p><button class="primary" id="fer-hoje">Voltar ao Hoje</button></section>` : ""}`;
+  $("#fer-back").onclick = ()=>{ FV.dia = null; renderFerias(); window.scrollTo(0,0); };
+  const h = $("#fer-hoje"); if (h) h.onclick = ()=>setTab("hoje");
+  view.querySelectorAll(".fer-bl").forEach(d=>d.addEventListener("toggle", ()=>{ FV.abertos[d.dataset.j] = d.open; }));
+  view.querySelectorAll("[data-sol]").forEach(b=>b.onclick=()=>{ FV.sol[b.dataset.sol] = true; ferRedesenha(i); });
+  view.querySelectorAll("[data-dit]").forEach(b=>b.onclick=()=>ditado(bs[+b.dataset.dit].dit, b));
+  view.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>ferMarca(i, +b.dataset.j, {e:+b.dataset.ok}));
+  view.querySelectorAll("[data-pts]").forEach(b=>b.onclick=()=>{ const j = +b.dataset.pts, m = bs[j]; const alt = view.querySelector(`[data-salta="${j}"]`); const salta = !!(alt && alt.checked);
+    const de = salta? 18 : m.pts, meta = salta? 17 : m.meta; const v = parseFloat(String(view.querySelector(`[data-nota="${j}"]`).value).replace(",", "."));
+    if (!(v>=0 && v<=de)){ toast(`Escreve os teus pontos, de 0 a ${de}.`); return; }
+    ferMarca(i, j, {e: v>=meta? 0 : 1, p:v, de}); });
+  view.querySelectorAll("[data-treina]").forEach(b=>b.onclick=()=>{ TR.subj = b.dataset.treina; setTab("treinar"); });
+}
+function ferRedesenha(i){ const y = window.scrollY; renderFeriasDia(i); viewAsBar(); window.scrollTo(0,y); }
+function ferCorpo(b, i, j, m, pai){
+  const k = ferKey(i,j); const ver = FV.sol[k] || pai; let h = "";
+  if (b.tipo==="en"){
+    h += `<details class="fer-in"><summary>Como se faz</summary><div class="small stack"><p><b>Ouvir</b>: a app dita três números, uma palavra soletrada e uma data. Escreve num papel. Podes ouvir outra vez.</p><p><b>Escrever</b>: exercício curto, sem olhar para o resumo.</p><p><b>Falar</b>: em voz alta, de pé, com 3 frases (resposta, <i>because</i>, exemplo). Não há respostas erradas. Se quiseres conversar, diz ao Claude, por voz: «Let's talk: sessão N».</p></div></details>`;
+    if (b.dit) h += `<p><strong>Ouvir</strong>: escreve num papel os 3 números, a palavra soletrada e a data.</p><p><button class="fer-play" data-dit="${j}">▶ Ouvir o ditado</button></p>`;
+    h += `<div class="notes">${b.ex}</div>`;
+    if (b.r) h += `<details class="fer-in"><summary>Resumo dos tempos verbais</summary><div class="notes">${RESUMOS[b.r].h}</div></details>`;
+  } else if (b.tipo==="bl"){
+    h += `<div class="notes">${RESUMOS[b.r].h}</div><h3 class="fer-ex">Agora tu, num papel</h3><div class="notes">${b.ex}</div>`;
+  } else if (b.tipo==="mt"){
+    h += `<p class="callout">Sem ajuda e com relógio: <b>${b.min} minutos</b>, ${b.pts} pontos. Meta: ${b.meta}.</p><div class="notes">${b.ex}</div>`;
+  } else h += `<div class="notes">${b.ex}</div>`;
+  const temSol = b.sol || b.dit;
+  if (temSol && !ver) return h + `<button class="primary big-btn" data-sol="${k}">Já fiz. Ver as soluções</button>`;
+  if (temSol) h += `<h3 class="fer-ex">Soluções</h3>${b.dit? `<p><strong>Ditado</strong>: ${b.dit.n.map(n=>n.toLocaleString("en-GB")).join(" · ")} · ${esc(b.dit.w)} · ${esc(b.dit.d)}. Meta: 5 em 5.</p>`:""}<div class="notes">${b.sol||""}</div>`;
+  if (pai) return h;
+  if (m) h += `<p class="fb ${m.e?"no":"ok"}">${m.e? `Registado. Já sabes o que rever: lê outra vez só essa parte.` : "Bloco feito ✓"}</p>${m.e && hasContent(b.s)? `<button data-treina="${b.s}">Treinar ${esc(subjLabel(b.s))} na app</button>`:""}`;
+  if (b.tipo==="mt") return h + `<h3 class="fer-ex">${m?"Corrigir os pontos":"Quantos pontos tiveste?"}</h3>${b.s==="fq"? `<label class="check-row"><input type="checkbox" data-salta="${j}"><span>Saltei a pergunta 5, porque ainda não demos (18 pontos)</span></label>`:""}<div class="row"><input type="text" inputmode="decimal" data-nota="${j}" aria-label="Pontos" style="width:110px"><span>em ${b.pts}</span><button class="primary" data-pts="${j}">Guardar</button></div>`;
+  if (!temSol || b.tipo==="ex") return h + (m? "" : `<button class="primary big-btn" data-ok="0" data-j="${j}">Feito</button>`);
+  if (m && !m.e) return h;
+  return h + `<h3 class="fer-ex">${m?"E agora, já saiu?":"Quantos erros tiveste?"}</h3><div class="row"><button class="primary" data-ok="0" data-j="${j}">0 ou 1</button>${m?"":`<button data-ok="1" data-j="${j}">2 ou mais</button>`}</div>`;
+}
+function ferMarca(i, j, r){
+  const k = ferKey(i,j), f = S.fer || (S.fer = {}), novo = !f[k], antes = i!=="x" && ferCompleto(i);
+  f[k] = Object.assign({}, f[k], r, {d: novo? today() : f[k].d});
+  if (novo) gainXP(FER_XP[ferBlocos(i)[j].tipo]);
+  save();
+  if (novo){ FV.abertos = null; if (i!=="x" && !antes && ferCompleto(i)){ party(); toast(`<b>Dia ${i+1} feito!</b><br>O resto do dia é teu.`, true); } }
+  ferRedesenha(i); renderHud(); $("#streak").textContent = streak();
+  if (novo){ const a = view.querySelector(".mission.done") || view.querySelector(".fer-bl[open]"); if (a) a.scrollIntoView({block:"start"}); }
+}
+
+/* ---------- ditado: três números, uma palavra soletrada, uma data ---------- */
+async function ditado(x, btn){
+  if (!window.speechSynthesis){ toast("Este aparelho não lê em voz alta. Pede a alguém para te ler o ditado.", true); return; }
+  const [, dia, mes, ano] = x.d.match(/^(\d+)\w+ (\w+) ?(\d+)?$/);
+  const anoTxt = !ano? "" : +ano%100<10? ", "+numWords(+ano) : ", "+numWords(Math.floor(+ano/100))+" "+numWords(+ano%100);
+  const partes = [...x.n.map(numWords), x.w.split("").join(", "), `the ${ORDW(+dia)} of ${mes}${anoTxt}`];
+  const txt = btn.textContent; btn.disabled = true; btn.textContent = "A ditar…";
+  for (const p of partes){ for (let v=0; v<2; v++){ if (!btn.isConnected) return; await speakEN(p + ".", 0.8); await new Promise(r=>setTimeout(r, v? 1800 : 900)); } }
+  btn.disabled = false; btn.textContent = txt.replace("Ouvir o ditado", "Ouvir outra vez");
+}
+
+/* ---------- painel do pai ---------- */
+function feriasPaiCard(){
+  const t = today(); if (!FER || t>FER.ate) return "";
+  const st = kidState() || blank(); const f = st.fer || {}; const feitos = FER.dias.filter((x,i)=>ferCompleto(i, st)).length;
+  const notas = []; const rever = [];
+  FER.dias.forEach((x,i)=>x.b.forEach((b,j)=>{ const m = f[ferKey(i,j)]; if (!m) return; if (m.p!=null) notas.push(`<p class="small">${esc(b.t)}: <b>${m.p} em ${m.de}</b> (${Math.round(100*m.p/m.de)}%)</p>`); if (m.e) rever.push(b.t); }));
+  return `<section class="card stack"><h3>Férias de Natal</h3><p class="small">${feitos} de ${FER.dias.length} dias feitos.</p>
+    <div class="fer-dias">${FER.dias.map((x,i)=>{ const n = ferFeitos(i, st), tot = x.b.length; return `<span class="fer-n${n===tot?" ok":n?" meio":""}" title="${ferData(x.d)}: ${n} de ${tot}">${n===tot?"✓":i+1}</span>`; }).join("")}</div>
+    ${notas.join("")}${rever.length? `<p class="small">A rever: ${esc(rever.join(", "))}.</p>`:""}
+    <button data-fer="lista">Ver o plano, os resumos e as soluções</button></section>`;
+}
+VIEWS0.ferias = ()=>renderFerias();
 
 /* arranque */
 applySkin(); buildTabs();
