@@ -2267,13 +2267,17 @@ function mergeSeed(){ const seed = (BANCO.PLANO_INICIAL||{}).testes||[]; const r
   return n; }
 mergeSeed();
 let plWatch = null, plSaveT = null;
+let plNuvem = null;   // «atualizado» da última cópia confirmada pelo servidor (-1 = ainda não existe; null = não sabemos)
+/* piscos feitos sem rede e com a app fechada a seguir: ficam só no aparelho; ao voltar, o pai envia-os */
+function enviarPlanoEmFalta(){ if (ROLE==="pai" && plNuvem!==null && plNuvem < (PL.atualizado||0)) savePlano(); }
 
 function plStore(){ try { localStorage.setItem(PL_KEY, JSON.stringify(PL)); } catch(e) {} }
 function watchPlano(fs){
   if (plWatch) return;
   plWatch = fs.doc("plano/atual").onSnapshot(d=>{
+    if (!d.metadata.fromCache) plNuvem = d.exists? (d.data().atualizado||0) : -1;
     if (d.exists){ const x = d.data(); if ((x.v||1) < (PL.v||1)){ if (ROLE==="pai") savePlano(); return; } if ((x.atualizado||0) >= (PL.atualizado||0)){ PL = x; if (mergeSeed() && ROLE==="pai") savePlano(); plStore(); if (!session) render(); } }
-    else if (ROLE==="pai") savePlano();       // primeira vez: o pai publica o plano inicial
+    enviarPlanoEmFalta();       // também na primeira vez: o pai publica o plano inicial
   }, ()=>{});
 }
 function savePlano(){
@@ -2323,7 +2327,7 @@ function buildTabs(){
   nav.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
   const hud = document.getElementById("hud"); if (hud && hud.parentElement) hud.parentElement.style.display = ROLE==="pai"? "none" : "";
 }
-function setRole(r){ if (ROLE===r) return; ROLE = r; buildTabs(); setTab(r==="pai"? "painel" : "hoje"); }
+function setRole(r){ if (ROLE===r) return; ROLE = r; buildTabs(); setTab(r==="pai"? "painel" : "hoje"); enviarPlanoEmFalta(); }
 
 /* pai: ver a app como a aluna a vê (com os dados dela, sem gravar nada) */
 let VIEWAS = null;
